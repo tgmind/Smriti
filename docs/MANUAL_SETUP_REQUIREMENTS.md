@@ -26,7 +26,7 @@ You do **NOT** need to create or configure a Supabase project or write any SQL. 
   - Automated `register_or_sync_student` and `check_user_status` RPC functions deployed directly to live PostgreSQL.
   - Automatically synchronizes registered students into both `auth.users` and `public.profiles`.
 - [x] **Automated Inactivity Keepalive Deployed:**
-  - `.github/workflows/keepalive.yml` pings Supabase PostgREST every 4 days, preventing the 7-day inactivity pause.
+  - `.github/workflows/keepalive.yml` pings Supabase PostgREST and the `check_user_status` RPC every 2 days, preventing the 7-day inactivity pause.
 - [x] **PostgreSQL Row-Level Security (RLS) Active:** Every table is secured with tenant isolation policies (`auth.uid() = user_id`).
 - [x] **Automatic Student Provisioning Trigger:** New user registrations automatically initialize student profiles, default preferences, and 4 starter academic subjects (Physics, Chemistry, Biology, Mathematics).
 - [x] **Frontend Production Build Configured:** The web bundle has been recompiled with live Supabase credentials.
@@ -149,5 +149,5 @@ The database schema migration [`supabase/migrations/20261119000001_add_user_bloc
 3. Ensure repository secrets or default environment variables contain:
    - `VITE_SUPABASE_URL`: `https://wppnfezoqpcgmowdkofp.supabase.co`
    - `VITE_SUPABASE_ANON_KEY`: `sb_publishable_Jv7t8irT0s7wTNheRXMUpQ_SrNOB-0n`
-4. The workflow runs every 4 days at 06:00 UTC and pings Supabase PostgREST, resetting the 7-day inactivity pause automatically.
+4. The workflow runs every 2 days at 06:00 UTC and pings Supabase PostgREST, the `check_user_status` RPC, and Auth health, resetting the 7-day inactivity pause automatically and failing loudly if the project is paused or unreachable.
 5. You can test it anytime under GitHub repository **Actions** > **Supabase Free Tier Keepalive Ping** > **Run workflow**.

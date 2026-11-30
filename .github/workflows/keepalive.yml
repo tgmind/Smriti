@@ -1,43 +1,158 @@
 name: Supabase Free Tier Keepalive Ping
 
-# Automatically pings Supabase every 4 days to reset the 7-day inactivity pause timer.
-# This keeps your free-tier PostgreSQL database active 24/7/365 at $0 cost.
+# Automatically pings Supabase every 2 days to reset the 7-day inactivity pause timer.
+# Keeps the free-tier PostgreSQL database active with redundancy against missed/delayed cron runs.
 
 on:
   schedule:
-    # Runs at 06:00 UTC every 4th day of the month (e.g. 1st, 5th, 9th, 13th, 17th, 21st, 25th, 29th)
-    - cron: '0 6 */4 * *'
+    # Runs at 06:00 UTC every 2nd day of the month (1st, 3rd, 5th, ...)
+    - cron: '0 6 */2 * *'
   workflow_dispatch: # Allows manual test trigger from GitHub Actions tab anytime
+
+concurrency:
+  group: supabase-keepalive
+  cancel-in-progress: false
 
 jobs:
   ping-supabase:
     name: Ping Supabase Database & Health
     runs-on: ubuntu-latest
     steps:
-      - name: Ping PostgREST Database Endpoint
+      - name: Ping PostgREST Database, RPC & Auth Health
+        env:
+          SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL || 'https://wppnfezoqpcgmowdkofp.supabase.co' }}
+          SUPABASE_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY || 'sb_publishable_Jv7t8irT0s7wTNheRXMUpQ_SrNOB-0n' }}
         run: |
-          SUPABASE_URL="${{ secrets.VITE_SUPABASE_URL || 'https://wppnfezoqpcgmowdkofp.supabase.co' }}"
-          SUPABASE_KEY="${{ secrets.VITE_SUPABASE_ANON_KEY || 'sb_publishable_Jv7t8irT0s7wTNheRXMUpQ_SrNOB-0n' }}"
-          
-          echo "Sending query ping to Supabase at: $SUPABASE_URL"
-          
-          # 1. Query PostgreSQL via PostgREST to trigger an active database read transaction
-          HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" \
-            -H "apikey: $SUPABASE_KEY" \
-            -H "Authorization: Bearer $SUPABASE_KEY" \
-            "$SUPABASE_URL/rest/v1/subjects?select=id&limit=1")
-          
-          echo "PostgreSQL Query HTTP Status: $HTTP_STATUS"
-          
-          # 2. Check Auth Service Health
-          AUTH_STATUS=$(curl -s -o /dev/null -w "%{http_code}" \
-            -H "apikey: $SUPABASE_KEY" \
-            "$SUPABASE_URL/auth/v1/health")
-            
-          echo "Auth Service Health HTTP Status: $AUTH_STATUS"
-          
-          if [ "$HTTP_STATUS" -eq 200 ] || [ "$HTTP_STATUS" -eq 206 ]; then
-            echo "✅ Supabase database successfully pinged. Inactivity timer reset."
-          else
-            echo "⚠️ Warning: Database returned status $HTTP_STATUS. Checking if project needs restore or wake up."
+          set -u
+
+          SUPABASE_URL="${SUPABASE_URL%/}"
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_KEY" ]; then
+            echo "::error::SUPABASE_URL or SUPABASE_KEY is empty."
+            exit 1
           fi
+
+          SUPABASE_HOST="${SUPABASE_URL#https://}"
+          SUPABASE_HOST="${SUPABASE_HOST#http://}"
+          SUPABASE_HOST="${SUPABASE_HOST%%/*}"
+
+          # Only pass Authorization: Bearer for legacy JWT keys (eyJ...).
+          # Supabase sb_publishable_ / sb_secret_ keys are opaque tokens and must use apikey only.
+          AUTH_ARGS=(-H "apikey: $SUPABASE_KEY")
+          if [[ "$SUPABASE_KEY" == eyJ* ]]; then
+            AUTH_ARGS+=(-H "Authorization: Bearer $SUPABASE_KEY")
+          fi
+
+          run_curl() {
+            local out_file="$1"
+            local url="$2"
+            shift 2
+            local http_code="000"
+            local curl_rc=0
+
+            set +e
+            http_code=$(curl -sS -o "$out_file" -w "%{http_code}" \
+              --connect-timeout 10 \
+              --max-time 30 \
+              --retry 2 \
+              --retry-delay 3 \
+              "$@" \
+              "$url")
+            curl_rc=$?
+            set -e
+
+            echo "${curl_rc}|${http_code}"
+          }
+
+          TMP_DIR=$(mktemp -d)
+          trap 'rm -rf "$TMP_DIR"' EXIT
+
+          echo "Sending keepalive ping to Supabase host: $SUPABASE_HOST"
+
+          # 1. Query PostgREST table endpoint
+          DB_RES=$(run_curl "$TMP_DIR/db.out" "$SUPABASE_URL/rest/v1/subjects?select=id&limit=1" "${AUTH_ARGS[@]}")
+          DB_RC="${DB_RES%%|*}"
+          DB_STATUS="${DB_RES#*|}"
+          echo "PostgREST Table Query -> curl_exit=$DB_RC http_status=$DB_STATUS"
+
+          if [ "$DB_RC" -eq 6 ]; then
+            echo "::error::DNS resolution failed (NXDOMAIN) for $SUPABASE_HOST. The Supabase Free Tier project is likely PAUSED (or deleted). Resume it in the Supabase Dashboard: https://supabase.com/dashboard"
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+              {
+                echo "### ❌ Supabase Keepalive Failed (NXDOMAIN)"
+                echo "- **Host:** \`$SUPABASE_HOST\`"
+                echo "- **Cause:** DNS resolution failed (\`curl\` exit code 6). Supabase removes project DNS while a Free Tier project is paused."
+                echo "- **Action Required:** Open [Supabase Dashboard](https://supabase.com/dashboard), select the project, and click **Resume project**."
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
+            exit 1
+          fi
+
+          if [ "$DB_STATUS" = "540" ]; then
+            echo "::error::Supabase returned HTTP 540 (Project is paused). Resume it in https://supabase.com/dashboard"
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+              {
+                echo "### ❌ Supabase Keepalive Failed (HTTP 540 — Project Paused)"
+                echo "- **Host:** \`$SUPABASE_HOST\`"
+                echo "- **Action Required:** Open [Supabase Dashboard](https://supabase.com/dashboard), select the project, and click **Resume project**."
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
+            exit 1
+          fi
+
+          # 2. Execute SECURITY DEFINER RPC (queries public.profiles directly in PostgreSQL)
+          RPC_RES=$(run_curl "$TMP_DIR/rpc.out" "$SUPABASE_URL/rest/v1/rpc/check_user_status" \
+            -X POST \
+            -H "Content-Type: application/json" \
+            -d '{"p_email":"keepalive@smriti.local"}' \
+            "${AUTH_ARGS[@]}")
+          RPC_RC="${RPC_RES%%|*}"
+          RPC_STATUS="${RPC_RES#*|}"
+          echo "PostgreSQL RPC (check_user_status) -> curl_exit=$RPC_RC http_status=$RPC_STATUS"
+
+          # 3. Check Auth Service Health
+          AUTH_RES=$(run_curl "$TMP_DIR/auth.out" "$SUPABASE_URL/auth/v1/health" -H "apikey: $SUPABASE_KEY")
+          AUTH_RC="${AUTH_RES%%|*}"
+          AUTH_STATUS="${AUTH_RES#*|}"
+          echo "Auth Service Health -> curl_exit=$AUTH_RC http_status=$AUTH_STATUS"
+
+          FAILED=0
+          if [ "$DB_RC" -ne 0 ] || { [ "$DB_STATUS" != "200" ] && [ "$DB_STATUS" != "206" ]; }; then
+            echo "::error::PostgREST table query failed (curl_exit=$DB_RC, http_status=$DB_STATUS). Response: $(head -c 300 "$TMP_DIR/db.out" 2>/dev/null || true)"
+            FAILED=1
+          fi
+
+          if [ "$RPC_RC" -ne 0 ]; then
+            echo "::error::PostgreSQL RPC call failed at transport level (curl_exit=$RPC_RC)."
+            FAILED=1
+          elif [ "$RPC_STATUS" = "404" ]; then
+            echo "::warning::check_user_status RPC returned 404 (migration 20261119000001 not present yet); relying on table query."
+          elif [ "$RPC_STATUS" != "200" ]; then
+            echo "::error::PostgreSQL RPC check_user_status returned status $RPC_STATUS. Response: $(head -c 300 "$TMP_DIR/rpc.out" 2>/dev/null || true)"
+            FAILED=1
+          fi
+
+          if [ "$AUTH_RC" -ne 0 ] || [ "$AUTH_STATUS" != "200" ]; then
+            echo "::error::Auth service health check failed (curl_exit=$AUTH_RC, http_status=$AUTH_STATUS). Response: $(head -c 300 "$TMP_DIR/auth.out" 2>/dev/null || true)"
+            FAILED=1
+          fi
+
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            {
+              if [ "$FAILED" -eq 0 ]; then
+                echo "### ✅ Supabase Keepalive Succeeded"
+              else
+                echo "### ❌ Supabase Keepalive Failed"
+              fi
+              echo "| Check | curl exit | HTTP status |"
+              echo "| :--- | :---: | :---: |"
+              echo "| PostgREST \`subjects\` query | $DB_RC | $DB_STATUS |"
+              echo "| PostgreSQL RPC \`check_user_status\` | $RPC_RC | $RPC_STATUS |"
+              echo "| Auth \`/auth/v1/health\` | $AUTH_RC | $AUTH_STATUS |"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+          if [ "$FAILED" -ne 0 ]; then
+            exit 1
+          fi
+
+          echo "✅ Supabase database and auth services are healthy. Inactivity timer reset."
