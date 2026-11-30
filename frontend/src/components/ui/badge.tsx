@@ -14,7 +14,7 @@ const badgeVariants = cva(
         destructive:
           'border-transparent bg-rose-600 text-white shadow-xs hover:bg-rose-700',
         outline:
-          'border-slate-200 text-slate-800 bg-white/80 backdrop-blur-xs',
+          'border-[var(--smriti-border)] text-[var(--smriti-ink)] bg-[var(--smriti-surface)]',
         emerald:
           'border-emerald-200 bg-emerald-50 text-emerald-700',
         amber:

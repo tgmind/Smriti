@@ -32,7 +32,7 @@ function DropdownMenuContent({
         <MenuPrimitive.Popup
           data-slot="dropdown-menu-content"
           className={cn(
-            'z-50 min-w-[8rem] overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 backdrop-blur-xl p-1.5 text-slate-900 shadow-[0_10px_38px_rgba(0,0,0,0.15)] outline-none animate-in fade-in-0 zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95',
+            'z-50 min-w-[8rem] overflow-hidden rounded-2xl border border-[var(--smriti-border)] bg-[var(--smriti-surface)] p-1.5 text-[var(--smriti-ink)] shadow-[0_10px_32px_rgba(28,22,19,0.14)] outline-none animate-in fade-in-0 zoom-in-95',
             className
           )}
           {...props}

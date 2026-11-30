@@ -50,7 +50,6 @@ import { SyncModePill } from './ui/SyncModePill';
 import { bridge } from '../services/bridge';
 import { AudioItem, Subject, PlaybackState, UserSettings, UploadProgressState } from '../types';
 import { formatDuration } from '../services/learningEngine';
-import { getPlayCountTheme, formatPlayCountBadge } from '../utils/playCountColor';
 import { ACADEMIC_ICON_MAP } from '../utils/subjectVisuals';
 import { googleDriveService } from '../services/googleDrive';
 import { toastService } from '../services/toastService';
@@ -80,6 +79,13 @@ import {
   EmptyDescription
 } from '@/components/ui/empty';
 import { AudioTrimmer } from './AudioTrimmer';
+import { PlayCountInstrument } from './ui/PlayCountInstrument';
+import { TrackRow } from './ui/TrackRow';
+import { MobileDataMeterCard } from './ui/MobileDataMeterCard';
+import { useMobileDataMeter } from '../hooks/useMobileDataMeter';
+import { trimAudioBlob, cutMiddleAudioBlob } from '../services/audioTrimmerEngine';
+import { blobUrlRegistry } from '../services/blobUrlRegistry';
+import { AdSlot } from './sponsor/FocusCoverStage';
 
 export interface LibraryTabProps {
   audioItems: AudioItem[];
@@ -118,12 +124,92 @@ export interface LibraryTabProps {
   onRenameAudio?: (audioId: string, newTitle: string) => Promise<void> | void;
   onCopyAudio?: (audioId: string) => Promise<void> | void;
   onMoveAudio?: (audioId: string, targetSubjectId: string) => Promise<void> | void;
+  onUpdateTrimmedAudio?: (
+    audioId: string,
+    trimmedBlob: Blob,
+    durationSeconds: number,
+    peaks: number[]
+  ) => Promise<void> | void;
   forceResetRootKey?: number;
   initialActiveMenuFolderId?: string | null;
 }
 
 type LibraryViewMode = 'topics' | 'subject';
-type SortMode = 'recent' | 'duration' | 'title';
+type SortMode = 'recent' | 'plays' | 'duration' | 'title';
+
+/** Pure decision helper: determines how the Library should react to external navigation prop changes. */
+function resolveLibraryNavigationUpdate(params: {
+  initialSubjectId?: string | null;
+  initialAudioId?: string | null;
+  prevInitialSubjectId?: string | null;
+  prevInitialAudioId?: string | null;
+  resolvedAudioNavId: string | null;
+  audioItems: AudioItem[];
+}): {
+  action: 'navigate' | 'none';
+  nextSubjectId?: string | null;
+  nextViewMode?: LibraryViewMode;
+  clearTopicTag?: boolean;
+  resetResolvedAudioNav?: boolean;
+  markResolvedAudioId?: string;
+} {
+  const {
+    initialSubjectId,
+    initialAudioId,
+    prevInitialSubjectId,
+    prevInitialAudioId,
+    resolvedAudioNavId,
+    audioItems,
+  } = params;
+
+  const subjectChanged = initialSubjectId !== prevInitialSubjectId;
+  const audioChanged = initialAudioId !== prevInitialAudioId;
+
+  // Nothing changed — no-op
+  if (!subjectChanged && !audioChanged) {
+    return { action: 'none' };
+  }
+
+  // Subject navigation takes priority
+  if (subjectChanged && initialSubjectId) {
+    return {
+      action: 'navigate',
+      nextSubjectId: initialSubjectId,
+      nextViewMode: 'subject',
+      clearTopicTag: true,
+      resetResolvedAudioNav: true,
+    };
+  }
+
+  // Subject cleared — go back to topics overview
+  if (subjectChanged && !initialSubjectId && !initialAudioId) {
+    return {
+      action: 'navigate',
+      nextSubjectId: null,
+      nextViewMode: 'topics',
+      clearTopicTag: true,
+      resetResolvedAudioNav: true,
+    };
+  }
+
+  // Audio-based deep-link: resolve the audio's owning subject and navigate there
+  if (audioChanged && initialAudioId && initialAudioId !== resolvedAudioNavId) {
+    const matchedAudio = audioItems.find((a) => a.id === initialAudioId);
+    if (matchedAudio?.subject_id) {
+      return {
+        action: 'navigate',
+        nextSubjectId: matchedAudio.subject_id,
+        nextViewMode: 'subject',
+        clearTopicTag: true,
+        markResolvedAudioId: initialAudioId,
+      };
+    }
+    // Audio exists but has no subject — stay on topics (or navigate to general)
+    return { action: 'none' };
+  }
+
+  return { action: 'none' };
+}
 
 const FOLDER_ICON_OPTIONS = [
   { name: 'Folder', label: 'General Folder', icon: Folder },
@@ -185,8 +271,19 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
   onRenameAudio,
   onCopyAudio,
   onMoveAudio,
+  onUpdateTrimmedAudio,
   forceResetRootKey
 }) => {
+  const mobileDataMeter = useMobileDataMeter();
+  const [trimRange, setTrimRange] = useState<{
+    start: number;
+    end: number;
+    fadeIn: boolean;
+    fadeOut: boolean;
+    editMode: 'trim' | 'cut';
+  } | null>(null);
+  const [trimPreviewUrl, setTrimPreviewUrl] = useState<string | undefined>(undefined);
+  const [isApplyingTrim, setIsApplyingTrim] = useState(false);
   // 2-Tier Navigation State: Library (topics) -> Subject Folder
   const [viewMode, setViewMode] = useState<LibraryViewMode>(
     initialSubjectId || initialAudioId ? 'subject' : 'topics'
@@ -841,21 +938,44 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
   };
 
   // Sync initialSubjectId or initialAudioId changes from external navigation
+  const prevInitialSubjectIdRef = useRef<string | null | undefined>(initialSubjectId);
+  const prevInitialAudioIdRef = useRef<string | null | undefined>(initialAudioId);
+  const resolvedAudioNavRef = useRef<string | null>(
+    initialAudioId && audioItems.some(a => a.id === initialAudioId && a.subject_id)
+      ? initialAudioId
+      : null
+  );
+
   useEffect(() => {
-    if (initialAudioId) {
-      const targetAudio = audioItems.find(a => a.id === initialAudioId);
-      if (targetAudio?.subject_id) {
-        setSelectedSubjectId(targetAudio.subject_id);
-      }
-      setViewMode('subject');
-      setSelectedTopicTag(null);
-    } else if (initialSubjectId) {
-      setSelectedSubjectId(initialSubjectId);
-      setViewMode('subject');
-      setSelectedTopicTag(null);
-    } else if (initialSubjectId === null) {
-      setSelectedSubjectId(null);
-      setViewMode('topics');
+    const decision = resolveLibraryNavigationUpdate({
+      initialSubjectId,
+      initialAudioId,
+      prevInitialSubjectId: prevInitialSubjectIdRef.current,
+      prevInitialAudioId: prevInitialAudioIdRef.current,
+      resolvedAudioNavId: resolvedAudioNavRef.current,
+      audioItems,
+    });
+
+    prevInitialSubjectIdRef.current = initialSubjectId;
+    prevInitialAudioIdRef.current = initialAudioId;
+
+    if (decision.resetResolvedAudioNav) {
+      resolvedAudioNavRef.current = null;
+    }
+    if (decision.markResolvedAudioId) {
+      resolvedAudioNavRef.current = decision.markResolvedAudioId;
+    }
+
+    if (decision.action === 'none') {
+      return;
+    }
+    if (decision.nextSubjectId !== undefined) {
+      setSelectedSubjectId(decision.nextSubjectId);
+    }
+    if (decision.nextViewMode) {
+      setViewMode(decision.nextViewMode);
+    }
+    if (decision.clearTopicTag) {
       setSelectedTopicTag(null);
     }
   }, [initialSubjectId, initialAudioId, audioItems]);
@@ -1122,6 +1242,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
     }
 
     return items.sort((a, b) => {
+      if (sortMode === 'plays') return (b.play_count || 0) - (a.play_count || 0);
       if (sortMode === 'duration') return b.duration_seconds - a.duration_seconds;
       if (sortMode === 'title') return a.title.localeCompare(b.title);
       return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
@@ -1164,7 +1285,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
           role="dialog"
           aria-modal="true"
           aria-labelledby="create-subject-title"
-          className="fixed inset-0 z-[70] flex items-center justify-center p-4 sm:p-6 bg-slate-950/75 backdrop-blur-md overflow-y-auto safe-top safe-bottom animate-in fade-in duration-200"
+          className="fixed inset-0 z-[70] flex items-center justify-center p-4 sm:p-6 smriti-scrim overflow-y-auto safe-top safe-bottom animate-in fade-in duration-200"
           onClick={(e) => {
             if (e.target === e.currentTarget) {
               setIsCreateFolderOpen(false);
@@ -1349,7 +1470,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
           role="dialog"
           aria-modal="true"
           aria-labelledby="upload-audio-modal-title"
-          className="fixed inset-0 z-[70] flex items-center justify-center p-4 sm:p-6 bg-slate-950/75 backdrop-blur-md overflow-y-auto safe-top safe-bottom animate-in fade-in duration-200"
+          className="fixed inset-0 z-[70] flex items-center justify-center p-4 sm:p-6 smriti-scrim overflow-y-auto safe-top safe-bottom animate-in fade-in duration-200"
           onClick={() => !isUploading && handleCloseUploadModal()}
         >
           <div
@@ -1597,6 +1718,71 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
     );
   };
 
+  useEffect(() => {
+    if (!trimmingAudio) {
+      setTrimPreviewUrl(undefined);
+      setTrimRange(null);
+      return;
+    }
+    setTrimRange({
+      start: 0,
+      end: trimmingAudio.duration_seconds || 30,
+      fadeIn: true,
+      fadeOut: true,
+      editMode: 'trim',
+    });
+    if (trimmingAudio.file_url) {
+      setTrimPreviewUrl(trimmingAudio.file_url);
+      return;
+    }
+    audioStorage.getAudioBlob(trimmingAudio.id).then((blob) => {
+      if (blob && blob.size > 0) {
+        setTrimPreviewUrl(blobUrlRegistry.register(`trim-${trimmingAudio.id}`, blob));
+      }
+    }).catch(() => {});
+  }, [trimmingAudio]);
+
+  const handleSaveTrimmedAudio = async () => {
+    if (!trimmingAudio) return;
+    setIsApplyingTrim(true);
+    try {
+      let sourceBlob = await audioStorage.getAudioBlob(trimmingAudio.id);
+      if ((!sourceBlob || sourceBlob.size === 0) && trimmingAudio.google_drive_file_id && googleDriveService.isConnected()) {
+        sourceBlob = await googleDriveService.downloadAudio(trimmingAudio.google_drive_file_id, trimmingAudio.title);
+      }
+      if (!sourceBlob || sourceBlob.size === 0) {
+        toastService.danger('Audio Unavailable Offline', 'Download this note offline first to trim or cut it.');
+        return;
+      }
+
+      const start = trimRange?.start ?? 0;
+      const end = trimRange?.end ?? trimmingAudio.duration_seconds;
+      const editMode = trimRange?.editMode ?? 'trim';
+
+      const result = editMode === 'cut'
+        ? await cutMiddleAudioBlob(sourceBlob, start, end)
+        : await trimAudioBlob(sourceBlob, start, end, {
+            fadeIn: trimRange?.fadeIn ?? true,
+            fadeOut: trimRange?.fadeOut ?? true,
+          });
+
+      const peaks = result.peaks;
+      if (onUpdateTrimmedAudio) {
+        await onUpdateTrimmedAudio(trimmingAudio.id, result.blob, result.durationSeconds, peaks);
+      } else {
+        await audioStorage.saveAudioBlob(trimmingAudio.id, result.blob, {
+          isPinned: Boolean(trimmingAudio.is_downloaded_offline),
+        });
+      }
+      toastService.library('Audio Edit Saved', `"${trimmingAudio.title}" updated cleanly.`);
+      setTrimmingAudio(null);
+    } catch (err: any) {
+      toastService.danger('Trim Failed', err?.message || 'Could not process audio trim.');
+    } finally {
+      setIsApplyingTrim(false);
+    }
+  };
+
   // Audio Trimmer Modal Portal Dialog
   const renderTrimmerModal = () => {
     if (!trimmingAudio) return null;
@@ -1607,21 +1793,22 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
           role="dialog"
           aria-modal="true"
           aria-labelledby="trimmer-modal-title"
-          className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md overflow-y-auto animate-in fade-in duration-150"
+          className="fixed inset-0 z-[70] flex items-center justify-center p-4 smriti-scrim overflow-y-auto animate-in fade-in duration-150"
           onClick={(e) => {
-            if (e.target === e.currentTarget) setTrimmingAudio(null);
+            if (e.target === e.currentTarget && !isApplyingTrim) setTrimmingAudio(null);
           }}
         >
-          <Card className="w-full max-w-md bg-white border border-slate-200/90 rounded-3xl p-5 shadow-2xl space-y-4 my-auto">
-            <CardHeader className="p-0 border-b border-slate-100 pb-3 flex flex-row items-center justify-between">
-              <CardTitle id="trimmer-modal-title" className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                <Scissors size={16} className="text-blue-600" />
+          <Card className="w-full max-w-md bg-[var(--smriti-surface)] border border-[var(--smriti-border)] rounded-[28px] p-5 shadow-2xl space-y-4 my-auto">
+            <CardHeader className="p-0 border-b border-[var(--smriti-border)] pb-3 flex flex-row items-center justify-between">
+              <CardTitle id="trimmer-modal-title" className="text-sm font-bold text-[var(--smriti-ink)] flex items-center gap-2">
+                <Scissors size={16} className="text-[var(--smriti-saffron)]" />
                 <span className="truncate">Trim Audio: {trimmingAudio.title}</span>
               </CardTitle>
               <button
                 type="button"
+                disabled={isApplyingTrim}
                 onClick={() => setTrimmingAudio(null)}
-                className="p-1 rounded-full text-slate-400 hover:text-slate-700 transition-colors cursor-pointer"
+                className="p-1.5 rounded-full text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-ink)] hover:bg-[var(--smriti-surface-subtle)] transition-colors cursor-pointer"
                 aria-label="Close trimmer"
               >
                 <X size={16} />
@@ -1630,18 +1817,29 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
             <CardContent className="p-0">
               <AudioTrimmer
                 durationSeconds={trimmingAudio.duration_seconds}
-                audioUrl={trimmingAudio.file_url}
+                audioUrl={trimPreviewUrl}
                 waveformPeaks={trimmingAudio.waveform_peaks}
-                onTrimChange={() => {}}
+                onTrimChange={(start, end, fadeIn, fadeOut, editMode = 'trim') => {
+                  setTrimRange({ start, end, fadeIn, fadeOut, editMode });
+                }}
               />
             </CardContent>
-            <CardFooter className="p-0 pt-2 flex justify-end">
+            <CardFooter className="p-0 pt-2 flex justify-end gap-2">
               <button
                 type="button"
+                disabled={isApplyingTrim}
                 onClick={() => setTrimmingAudio(null)}
-                className="px-4 py-2 rounded-xl bg-slate-950 text-white text-xs font-bold hover:bg-slate-800 active:scale-95 transition-all cursor-pointer shadow-xs"
+                className="px-4 py-2 rounded-full bg-[var(--smriti-surface-subtle)] text-[var(--smriti-ink)] border border-[var(--smriti-border)] text-xs font-bold active:scale-95 transition-all cursor-pointer"
               >
-                Done
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isApplyingTrim}
+                onClick={handleSaveTrimmedAudio}
+                className="px-4 py-2 rounded-full bg-[var(--smriti-brand)] text-[var(--smriti-brand-ink)] text-xs font-bold active:scale-95 transition-all cursor-pointer shadow-xs disabled:opacity-60"
+              >
+                {isApplyingTrim ? 'Saving...' : 'Save Edit'}
               </button>
             </CardFooter>
           </Card>
@@ -1684,7 +1882,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
             ...(menuPosition.bottom !== undefined ? { bottom: `${menuPosition.bottom}px` } : {}),
             right: `${menuPosition.right}px`,
           }}
-          className="fixed z-50 w-52 bg-white/95 backdrop-blur-xl border border-slate-200/90 rounded-2xl shadow-xl py-1 animate-in fade-in zoom-in-95 duration-100 outline-none select-none overflow-hidden"
+          className="fixed z-50 w-52 bg-[var(--smriti-surface)] border border-[var(--smriti-border)] rounded-2xl shadow-xl py-1 animate-in fade-in zoom-in-95 duration-100 outline-none select-none overflow-hidden"
           onClick={(e) => e.stopPropagation()}
           onPointerDown={(e) => e.stopPropagation()}
           role="menu"
@@ -1859,7 +2057,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
             ...(folderMenuPosition.bottom !== undefined ? { bottom: `${folderMenuPosition.bottom}px` } : {}),
             right: `${folderMenuPosition.right}px`,
           }}
-          className="fixed z-50 w-52 bg-white/95 backdrop-blur-xl border border-slate-200/90 rounded-2xl shadow-xl py-1 animate-in fade-in zoom-in-95 duration-100 outline-none select-none overflow-hidden"
+          className="fixed z-50 w-52 bg-[var(--smriti-surface)] border border-[var(--smriti-border)] rounded-2xl shadow-xl py-1 animate-in fade-in zoom-in-95 duration-100 outline-none select-none overflow-hidden"
           onClick={(e) => e.stopPropagation()}
           onPointerDown={(e) => e.stopPropagation()}
           role="menu"
@@ -1949,7 +2147,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
     return (
       <ModalPortal>
         <div
-          className="fixed inset-0 z-50 bg-slate-950/40 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150"
+          className="fixed inset-0 z-50 smriti-scrim flex items-center justify-center p-4 animate-in fade-in duration-150"
           onClick={() => !isModalSubmitting && setActionModal(null)}
         >
           <div
@@ -2113,8 +2311,8 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                 <SubjectIcon size={18} strokeWidth={2.2} />
               </div>
 
-              {/* Folder Name in big, bold, prominent typography */}
-              <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 truncate leading-none">
+              {/* Folder Name in wrap-safe bold typography */}
+              <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[var(--smriti-ink)] leading-tight line-clamp-2">
                 {selectedSubject.name}
               </h1>
             </div>
@@ -2341,18 +2539,18 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
         {/* 5. Minimalist Music-Playlist Track Rows */}
         <div>
           {subjectAudios.length === 0 ? (
-            <Empty className="bg-white border border-slate-200 rounded-2xl p-7 text-center shadow-2xs">
+            <Empty className="bg-[var(--smriti-surface)] border border-[var(--smriti-border)] rounded-[24px] p-7 text-center shadow-2xs">
               <EmptyHeader>
                 <EmptyMedia
                   variant="icon"
-                  className="w-10 h-10 rounded-full bg-slate-100 text-slate-400 mx-auto flex items-center justify-center mb-0.5"
+                  className="w-10 h-10 rounded-full bg-[var(--smriti-surface-subtle)] text-[var(--smriti-ink-muted)] mx-auto flex items-center justify-center mb-0.5"
                 >
                   <FileAudio size={20} />
                 </EmptyMedia>
-                <EmptyTitle className="text-xs font-bold text-slate-800">
+                <EmptyTitle className="text-xs font-bold text-[var(--smriti-ink)]">
                   No audio notes match criteria
                 </EmptyTitle>
-                <EmptyDescription className="text-[11px] text-slate-500">
+                <EmptyDescription className="text-[11px] text-[var(--smriti-ink-muted)]">
                   {`Upload an audio file or record a new lesson for ${selectedSubject.name}.`}
                 </EmptyDescription>
               </EmptyHeader>
@@ -2360,7 +2558,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                 <button
                   type="button"
                   onClick={() => handleTriggerUpload(selectedSubject.id)}
-                  className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 transition-all shadow-xs cursor-pointer"
+                  className="px-3.5 py-2 rounded-full bg-[var(--smriti-emerald)] text-white text-xs font-semibold flex items-center gap-1.5 transition-all shadow-xs cursor-pointer"
                   title={`Upload audio to ${selectedSubject.name}`}
                 >
                   <Upload size={13} />
@@ -2369,7 +2567,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                 <button
                   type="button"
                   onClick={onGoToRecord}
-                  className="px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer"
+                  className="px-3.5 py-2 rounded-full bg-[var(--smriti-surface-subtle)] text-[var(--smriti-ink)] border border-[var(--smriti-border)] text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer"
                 >
                   <Mic size={13} />
                   <span>Record Lesson</span>
@@ -2377,20 +2575,20 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
               </div>
             </Empty>
           ) : (
-            <div className="rounded-2xl bg-white border border-slate-200/80 shadow-xs divide-y divide-slate-100">
-              {/* Subtle internal list header row with minimal sort tabs */}
+            <div className="rounded-[24px] bg-[var(--smriti-surface)] border border-[var(--smriti-border)] shadow-xs divide-y divide-[var(--smriti-border)]/60">
+              {/* Subtle internal list header row with compact music-player sort tabs */}
               <div
                 title={`${subjectAudios.length} audio notes`}
-                className="px-3.5 py-2.5 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-slate-400 bg-white rounded-t-2xl border-b border-slate-100/80"
+                className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[10px] font-semibold uppercase tracking-wider text-[var(--smriti-ink-muted)] bg-[var(--smriti-surface)] rounded-t-[24px] border-b border-[var(--smriti-border)]/70"
               >
                 <div className="flex items-center gap-1.5 min-w-0">
                   <span className="truncate">{searchQuery.trim() ? 'Search Results' : 'Folder Tracks'}</span>
                   {isSelectionMode ? (
-                    <span className="text-amber-500 font-bold lowercase text-[10px] shrink-0">
+                    <span className="text-[var(--smriti-saffron)] font-bold lowercase text-[10px] shrink-0">
                       ({selectedAudioIds.size} selected)
                     </span>
                   ) : (
-                    <span className="text-[10px] font-normal text-slate-400 normal-case hidden sm:inline shrink-0" title="Hold to select">
+                    <span className="text-[10px] font-normal text-[var(--smriti-ink-muted)] normal-case hidden sm:inline shrink-0" title="Hold to select">
                       • Hold to select
                     </span>
                   )}
@@ -2405,32 +2603,44 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                     onClick={() => setSortMode('recent')}
                     className={`transition-colors cursor-pointer py-0.5 ${
                       sortMode === 'recent'
-                        ? 'text-slate-900 font-bold border-b-2 border-slate-900'
-                        : 'text-slate-400 hover:text-slate-600'
+                        ? 'text-[var(--smriti-ink)] font-bold border-b-2 border-[var(--smriti-saffron)]'
+                        : 'text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-ink)]'
                     }`}
                   >
                     Recent
                   </button>
-                  <span className="text-slate-200">·</span>
+                  <span className="text-[var(--smriti-border-strong)]">·</span>
+                  <button
+                    type="button"
+                    onClick={() => setSortMode('plays')}
+                    className={`transition-colors cursor-pointer py-0.5 ${
+                      sortMode === 'plays'
+                        ? 'text-[var(--smriti-ink)] font-bold border-b-2 border-[var(--smriti-saffron)]'
+                        : 'text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-ink)]'
+                    }`}
+                  >
+                    Plays
+                  </button>
+                  <span className="text-[var(--smriti-border-strong)]">·</span>
                   <button
                     type="button"
                     onClick={() => setSortMode('duration')}
                     className={`transition-colors cursor-pointer py-0.5 ${
                       sortMode === 'duration'
-                        ? 'text-slate-900 font-bold border-b-2 border-slate-900'
-                        : 'text-slate-400 hover:text-slate-600'
+                        ? 'text-[var(--smriti-ink)] font-bold border-b-2 border-[var(--smriti-saffron)]'
+                        : 'text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-ink)]'
                     }`}
                   >
                     Length
                   </button>
-                  <span className="text-slate-200">·</span>
+                  <span className="text-[var(--smriti-border-strong)]">·</span>
                   <button
                     type="button"
                     onClick={() => setSortMode('title')}
                     className={`transition-colors cursor-pointer py-0.5 ${
                       sortMode === 'title'
-                        ? 'text-slate-900 font-bold border-b-2 border-slate-900'
-                        : 'text-slate-400 hover:text-slate-600'
+                        ? 'text-[var(--smriti-ink)] font-bold border-b-2 border-[var(--smriti-saffron)]'
+                        : 'text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-ink)]'
                     }`}
                   >
                     A–Z
@@ -2438,137 +2648,28 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                 </div>
               </div>
 
-              {/* Natural scrolling track list */}
-              <ul className="divide-y divide-slate-100">
-                {subjectAudios.map((audio, idx) => {
-                  const isPlaying = isAudioPlaying(audio.id);
-                  const isSelected = selectedAudioIds.has(audio.id);
-                  const formattedIndex = String(idx + 1).padStart(2, '0');
-                  const isLastTrack = idx === subjectAudios.length - 1;
-
-                  return (
-                    <li
-                      key={audio.id}
-                      onPointerDown={(e) => handlePointerDown(e, audio)}
-                      onPointerMove={handlePointerMove}
-                      onPointerUp={handlePointerUp}
-                      onPointerCancel={handlePointerCancel}
-                      onClick={(e) => handleTrackClick(e, audio, idx)}
-                      className={`group grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-2.5 px-3.5 py-2.5 transition-colors hover:bg-slate-50/90 active:bg-slate-100/70 select-none cursor-pointer ${
-                        isLastTrack ? 'rounded-b-2xl' : ''
-                      } ${
-                        isSelected
-                          ? 'bg-amber-50/70'
-                          : isPlaying
-                          ? 'bg-slate-900/[0.04]'
-                          : ''
-                      }`}
-                      role="button"
-                      tabIndex={0}
-                      aria-label={`${isPlaying ? 'Pause' : 'Play'} ${audio.title}`}
-                    >
-                      {/* Column 1: Compact Track Index */}
-                      <div className="w-7 text-center shrink-0 flex items-center justify-center">
-                        {isSelectionMode ? (
-                          <div
-                            className={`w-4.5 h-4.5 rounded-md border flex items-center justify-center transition-colors ${
-                              isSelected ? 'bg-amber-500 border-amber-500 text-slate-950 shadow-2xs' : 'border-slate-300 bg-white'
-                            }`}
-                          >
-                            {isSelected && <Check size={12} strokeWidth={3} />}
-                          </div>
-                        ) : isPlaying ? (
-                          <div className="flex items-end justify-center gap-0.5 h-3.5 w-3.5 mx-auto text-amber-600" aria-label="Playing">
-                            <span className="w-0.5 bg-amber-600 rounded-full animate-eq-1 h-full" />
-                            <span className="w-0.5 bg-amber-600 rounded-full animate-eq-2 h-2/3" />
-                            <span className="w-0.5 bg-amber-600 rounded-full animate-eq-3 h-4/5" />
-                          </div>
-                        ) : (
-                          <span className="text-xs font-semibold text-slate-400 tabular-nums">
-                            {formattedIndex}
-                          </span>
-                        )}
-                      </div>
-
-                      {/* Column 2: Title & Single-Line Metadata */}
-                      <div className="min-w-0 overflow-hidden">
-                        <h4
-                          className={`text-[14px] font-semibold leading-snug truncate transition-colors ${
-                            isPlaying ? 'text-amber-800 font-bold' : 'text-slate-900 group-hover:text-amber-700'
-                          }`}
-                        >
-                          {audio.title}
-                        </h4>
-                        <div className="mt-0.5 flex items-center gap-1.5 text-[11px] font-medium text-slate-500 tabular-nums whitespace-nowrap overflow-hidden">
-                          <span>{formatDuration(audio.duration_seconds)}</span>
-                          <span className="text-slate-300">•</span>
-                          <span className="whitespace-nowrap">{formatFileSize(audio.file_size_bytes)}</span>
-                          <span className="text-slate-300">•</span>
-                          {(() => {
-                            const playTheme = getPlayCountTheme(audio.play_count);
-                            return (
-                              <span
-                                className={`shrink-0 whitespace-nowrap text-[10px] font-bold px-1.5 py-0.2 rounded-md border font-mono ${playTheme.badgeClass}`}
-                                title={`Play count: ${audio.play_count || 0} (${playTheme.label})`}
-                              >
-                                {formatPlayCountBadge(audio.play_count)}
-                              </span>
-                            );
-                          })()}
-                          <span className="text-slate-300">•</span>
-                          {audio.is_downloaded_offline ? (
-                            <span className="inline-flex items-center gap-1 text-emerald-600 font-semibold whitespace-nowrap">
-                              <CheckCircle2 size={12} className="text-emerald-500 shrink-0" />
-                              <span>Offline</span>
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 text-slate-400 font-normal whitespace-nowrap" title="Available in cloud">
-                              <Cloud size={12} className="text-slate-400 shrink-0" />
-                              <span>Cloud</span>
-                            </span>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Column 3: Compact Ghost Action Buttons */}
-                      {!isSelectionMode && (
-                        <div className="shrink-0 flex items-center gap-0.5" onClick={(e) => e.stopPropagation()}>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onToggleFavorite(audio.id);
-                            }}
-                            className="size-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-amber-500 hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
-                            title={audio.is_favorite ? 'Favorited' : 'Favorite'}
-                            aria-label={audio.is_favorite ? `Unfavorite ${audio.title}` : `Favorite ${audio.title}`}
-                          >
-                            <Star
-                              size={14}
-                              className={audio.is_favorite ? 'fill-amber-400 text-amber-500' : 'text-slate-300 hover:text-slate-500'}
-                            />
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={(e) => handleToggleMenu(e, audio)}
-                            className={`size-8 rounded-lg flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
-                              activeMenuAudioId === audio.id
-                                ? 'bg-slate-100 text-slate-900'
-                                : 'text-slate-400 hover:text-slate-700 hover:bg-slate-100'
-                            }`}
-                            title="More actions"
-                            aria-label={`More actions for ${audio.title}`}
-                            aria-haspopup="menu"
-                            aria-expanded={activeMenuAudioId === audio.id}
-                          >
-                            <MoreVertical size={15} />
-                          </button>
-                        </div>
-                      )}
-                    </li>
-                  );
-                })}
+              {/* Compact Music-Player Track Rows */}
+              <ul className="divide-y divide-[var(--smriti-border)]/60">
+                {subjectAudios.map((audio, idx) => (
+                  <TrackRow
+                    key={audio.id}
+                    audio={audio}
+                    index={idx}
+                    isLast={idx === subjectAudios.length - 1}
+                    isCurrent={playbackState?.currentAudio?.id === audio.id}
+                    isPlaying={isAudioPlaying(audio.id)}
+                    isSelected={selectedAudioIds.has(audio.id)}
+                    isSelectionMode={isSelectionMode}
+                    onPointerDown={(e) => handlePointerDown(e, audio)}
+                    onPointerMove={handlePointerMove}
+                    onPointerUp={handlePointerUp}
+                    onPointerCancel={handlePointerCancel}
+                    onClick={(e) => handleTrackClick(e, audio, idx)}
+                    onToggleFavorite={() => onToggleFavorite(audio.id)}
+                    onToggleOffline={() => onToggleOffline(audio)}
+                    onOpenMenu={(e) => handleToggleMenu(e, audio)}
+                  />
+                ))}
               </ul>
             </div>
           )}
@@ -2605,19 +2706,18 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             {/* Medallion Avatar with Status Indicator */}
-            <div
+            <div className="relative size-10 sm:size-11 rounded-full bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border-strong)] text-[var(--smriti-brand)] flex items-center justify-center font-bold text-sm shadow-2xs hover:scale-105 active:scale-95 transition-all cursor-pointer group shrink-0"
               onClick={onNavigateToAccount}
-              className="relative size-10 sm:size-11 rounded-full bg-gradient-to-br from-emerald-50 via-teal-50 to-sky-50 border border-emerald-300/60 text-emerald-800 flex items-center justify-center font-bold text-sm shadow-2xs hover:scale-105 active:scale-95 transition-all cursor-pointer group shrink-0"
               title="View Account Profile & Settings"
             >
               <span>स्म</span>
-              <span className="absolute bottom-0 right-0 size-2.5 sm:size-3 rounded-full bg-emerald-500 border-2 border-white ring-1 ring-emerald-400/30" />
+              <span className="absolute bottom-0 right-0 size-2.5 sm:size-3 rounded-full bg-[var(--smriti-emerald)] border-2 border-[var(--smriti-canvas)]" />
             </div>
 
             {/* Greeting & Vault Status */}
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
-                <span className="text-xs font-semibold text-slate-500 tracking-normal block leading-tight truncate">
+                <span className="text-xs font-semibold text-[var(--smriti-ink-muted)] tracking-normal block leading-tight truncate">
                   {(() => {
                     const hour = new Date().getHours();
                     if (hour < 12) return 'Good morning';
@@ -2626,7 +2726,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                   })()}
                 </span>
               </div>
-              <h1 className="text-sm sm:text-base font-extrabold text-slate-950 tracking-tight leading-tight flex items-center gap-1.5 mt-0.5 truncate">
+              <h1 className="text-sm sm:text-base font-extrabold text-[var(--smriti-ink)] tracking-tight leading-tight flex items-center gap-1.5 mt-0.5 truncate">
                 <span className="truncate">{`Hi, ${userSettings?.display_name || googleDriveService.getUserProfile()?.name || 'Scholar'}`}</span>
               </h1>
             </div>
@@ -2644,35 +2744,35 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
           </div>
         </div>
 
-        {/* Row 2: Headline & Vault Capacity Badge */}
-        <div className="pt-0.5 flex items-baseline justify-between">
+        {/* Row 2: One UI Viewing Area Headline & Vault Capacity Badge */}
+        <div className="pt-1 flex items-end justify-between gap-2">
           <div>
-            <h2 className="text-2xl font-black text-slate-950 tracking-tight leading-tight">
+            <h2 className="text-[26px] font-extrabold text-[var(--smriti-ink)] tracking-tight leading-tight">
               Smriti Library
             </h2>
-            <p className="text-xs text-slate-500 font-medium mt-0.5">
+            <p className="text-xs text-[var(--smriti-ink-muted)] font-medium mt-0.5">
               Simplest Vedic Tool For Learning Anything.
             </p>
           </div>
-          <span className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200/80">
+          <span className="inline-flex items-center whitespace-nowrap text-[11px] font-medium px-2.5 py-1 rounded-full bg-[var(--smriti-surface-subtle)] text-[var(--smriti-ink-muted)] border border-[var(--smriti-border)]/80 tabular-nums shrink-0">
             {deduplicatedSubjects.length} {deduplicatedSubjects.length === 1 ? 'folder' : 'folders'}
           </span>
         </div>
 
-        {/* Row 3: Modern Full-Width Search Bar */}
+        {/* Row 3: Samsung One UI Search Field */}
         <div className="relative pt-0.5">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-slate-400 pointer-events-none" />
+          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-[var(--smriti-ink-muted)] pointer-events-none" />
           <input
             type="text"
             placeholder="Search audio notes, subjects, concepts..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-9.5 pr-9 py-2.5 rounded-2xl bg-white border border-slate-200/90 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 shadow-2xs hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400 transition-all font-medium"
+            className="w-full pl-9.5 pr-9 py-2.5 rounded-[20px] bg-[var(--smriti-surface)] border border-[var(--smriti-border)] text-xs sm:text-sm text-[var(--smriti-ink)] placeholder:text-[var(--smriti-ink-muted)] shadow-2xs hover:border-[var(--smriti-border-strong)] focus:outline-none focus:ring-2 focus:ring-[var(--smriti-saffron)]/25 focus:border-[var(--smriti-saffron)] transition-all font-medium"
           />
           {searchQuery ? (
             <button
               onClick={() => setSearchQuery('')}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer"
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-ink)] p-0.5 cursor-pointer"
               aria-label="Clear search"
             >
               <X size={14} />
@@ -2680,7 +2780,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
           ) : (
             <button
               onClick={onNavigateToAccount}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-0.5 cursor-pointer"
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-ink)] p-0.5 cursor-pointer"
               title="Account & Storage Preferences"
             >
               <SlidersHorizontal size={15} />
@@ -2689,22 +2789,22 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
         </div>
       </div>
 
-      {/* 2. Cohesive Premium Action Deck (Upload, New Folder, Cloud Sync) */}
+      {/* 2. Samsung One UI Action Deck Focus Block (Upload, New Folder, Cloud Sync) */}
       <div className="grid grid-cols-3 gap-2.5">
         {/* Action 1: Upload Audio */}
         <button
           type="button"
           onClick={() => handleTriggerUpload()}
-          className="bg-white hover:bg-slate-50/90 border border-slate-200/90 hover:border-emerald-300/80 rounded-2xl p-2.5 sm:p-3 flex flex-col items-center justify-center text-center gap-1.5 shadow-2xs hover:shadow-xs active:scale-[0.98] transition-all cursor-pointer group"
+          className="bg-[var(--smriti-surface)] hover:bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)] rounded-[22px] p-2.5 sm:p-3 flex flex-col items-center justify-center text-center gap-1.5 shadow-2xs active:scale-[0.98] transition-all cursor-pointer group"
           title="Upload audio notes from device"
           aria-label="Upload audio notes from device"
         >
-          <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center group-hover:scale-105 transition-transform shadow-2xs">
+          <div className="w-8 h-8 rounded-[12px] bg-[var(--smriti-emerald)]/12 text-[var(--smriti-emerald)] flex items-center justify-center group-hover:scale-105 transition-transform">
             <Upload size={15} strokeWidth={2.2} />
           </div>
           <div className="w-full min-w-0">
-            <span className="text-xs font-bold text-slate-900 block truncate leading-tight">Upload</span>
-            <span className="text-[10px] text-slate-400 font-medium block truncate mt-0.5">Audio File</span>
+            <span className="text-xs font-bold text-[var(--smriti-ink)] block truncate leading-tight">Upload</span>
+            <span className="text-[10px] text-[var(--smriti-ink-muted)] font-medium block truncate mt-0.5">Audio File</span>
           </div>
         </button>
 
@@ -2712,16 +2812,16 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
         <button
           type="button"
           onClick={() => setIsCreateFolderOpen(true)}
-          className="bg-white hover:bg-slate-50/90 border border-slate-200/90 hover:border-indigo-300/80 rounded-2xl p-2.5 sm:p-3 flex flex-col items-center justify-center text-center gap-1.5 shadow-2xs hover:shadow-xs active:scale-[0.98] transition-all cursor-pointer group"
+          className="bg-[var(--smriti-surface)] hover:bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)] rounded-[22px] p-2.5 sm:p-3 flex flex-col items-center justify-center text-center gap-1.5 shadow-2xs active:scale-[0.98] transition-all cursor-pointer group"
           title="Create a new topic folder"
           aria-label="New Topic"
         >
-          <div className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-700 flex items-center justify-center group-hover:scale-105 transition-transform shadow-2xs">
+          <div className="w-8 h-8 rounded-[12px] bg-[var(--smriti-saffron)]/12 text-[var(--smriti-saffron)] flex items-center justify-center group-hover:scale-105 transition-transform">
             <FolderPlus size={15} strokeWidth={2.2} />
           </div>
           <div className="w-full min-w-0">
-            <span className="text-xs font-bold text-slate-900 block truncate leading-tight">New Topic</span>
-            <span className="text-[10px] text-slate-400 font-medium block truncate mt-0.5">Folder</span>
+            <span className="text-xs font-bold text-[var(--smriti-ink)] block truncate leading-tight">New Topic</span>
+            <span className="text-[10px] text-[var(--smriti-ink-muted)] font-medium block truncate mt-0.5">Folder</span>
           </div>
         </button>
 
@@ -2746,28 +2846,28 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
               ? 'Synchronizing library'
               : 'Sync Google Drive'
           }
-          className="bg-white hover:bg-slate-50/90 border border-slate-200/90 hover:border-sky-300/80 rounded-2xl p-2.5 sm:p-3 flex flex-col items-center justify-center text-center gap-1.5 shadow-2xs hover:shadow-xs active:scale-[0.98] transition-all cursor-pointer group disabled:opacity-75"
+          className="bg-[var(--smriti-surface)] hover:bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)] rounded-[22px] p-2.5 sm:p-3 flex flex-col items-center justify-center text-center gap-1.5 shadow-2xs active:scale-[0.98] transition-all cursor-pointer group disabled:opacity-75"
         >
           {syncState === 'syncing' || isSyncingDrive ? (
-            <div className="w-8 h-8 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center shadow-2xs">
+            <div className="w-8 h-8 rounded-[12px] bg-sky-500/12 text-sky-500 flex items-center justify-center">
               <RefreshCw size={15} className="animate-spin" />
             </div>
           ) : syncState === 'waiting_for_wifi' ? (
-            <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shadow-2xs">
+            <div className="w-8 h-8 rounded-[12px] bg-[var(--smriti-saffron)]/15 text-[var(--smriti-saffron)] flex items-center justify-center">
               <WifiOff size={15} strokeWidth={2.2} />
             </div>
           ) : syncState === 'offline' ? (
-            <div className="w-8 h-8 rounded-xl bg-slate-100 text-slate-500 flex items-center justify-center shadow-2xs">
+            <div className="w-8 h-8 rounded-[12px] bg-[var(--smriti-surface-subtle)] text-[var(--smriti-ink-muted)] flex items-center justify-center">
               <CloudOff size={15} strokeWidth={2.2} />
             </div>
           ) : (
-            <div className="w-8 h-8 rounded-xl bg-sky-50 text-sky-700 flex items-center justify-center group-hover:scale-105 transition-transform shadow-2xs">
+            <div className="w-8 h-8 rounded-[12px] bg-[var(--smriti-emerald)]/12 text-[var(--smriti-emerald)] flex items-center justify-center group-hover:scale-105 transition-transform">
               <Cloud size={15} strokeWidth={2.2} />
             </div>
           )}
 
           <div className="w-full min-w-0">
-            <span className="text-xs font-bold text-slate-900 block truncate leading-tight">
+            <span className="text-xs font-bold text-[var(--smriti-ink)] block truncate leading-tight">
               {syncState === 'syncing' || isSyncingDrive
                 ? 'Syncing...'
                 : syncState === 'waiting_for_wifi'
@@ -2781,12 +2881,12 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
             <span
               className={`text-[10px] font-medium block truncate mt-0.5 ${
                 syncState === 'waiting_for_wifi'
-                  ? 'text-amber-600 font-semibold'
+                  ? 'text-[var(--smriti-saffron)] font-semibold'
                   : syncState === 'syncing'
-                  ? 'text-sky-600 font-semibold'
+                  ? 'text-sky-500 font-semibold'
                   : isDriveConnected
-                  ? 'text-emerald-600 font-semibold'
-                  : 'text-slate-400'
+                  ? 'text-[var(--smriti-emerald)] font-semibold'
+                  : 'text-[var(--smriti-ink-muted)]'
               }`}
             >
               {syncState === 'waiting_for_wifi'
@@ -2801,44 +2901,57 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
         </button>
       </div>
 
-      {/* 3. Direct Subject Folders Section */}
-      <div className="rounded-3xl bg-gradient-to-br from-rose-100/95 via-pink-100/85 to-fuchsia-100/80 border border-rose-300/80 p-4 shadow-[0_10px_26px_-8px_rgba(225,29,72,0.16)] transition-colors space-y-3.5">
+      {/* 2B. Live Mobile Data Usage Meter on Home Page */}
+      {userSettings?.show_mobile_data_meter !== false && (
+        <MobileDataMeterCard
+          usage={mobileDataMeter.usage}
+          wifiOnlyEnabled={userSettings?.offline_sync_wifi_only ?? true}
+          onToggleWifiOnly={(wifiOnly) => {
+            onUpdateSettings?.({ offline_sync_wifi_only: wifiOnly });
+          }}
+          onResetCycle={mobileDataMeter.resetCycle}
+          compact
+        />
+      )}
+
+      {/* 3. Direct Subject Folders Section (Luminous Pinkish-Rose Container + Crisp White Folder Cards) */}
+      <div className="smriti-folders-panel rounded-3xl p-4 transition-colors space-y-3.5">
         <div className="flex items-center justify-between px-1">
           <div className="flex items-center gap-1.5">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-rose-950/80">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--smriti-folders-heading)]">
               Subject Folders
             </span>
-            <span className="text-[11px] font-bold text-rose-700 tabular-nums">
+            <span className="text-[11px] font-mono font-bold text-[var(--smriti-folders-count)] tabular-nums">
               {`(${deduplicatedSubjects.length})`}
             </span>
           </div>
           <button
             type="button"
             onClick={() => setIsCreateFolderOpen(true)}
-            className="inline-flex items-center gap-1 rounded-full bg-white/90 hover:bg-white px-3 py-1 text-xs font-semibold text-rose-800 border border-rose-300/70 shadow-2xs active:scale-95 transition cursor-pointer"
+            className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-[var(--smriti-surface)] hover:bg-[var(--smriti-folders-pill-bg)] px-3 py-1 text-[11px] font-semibold text-[var(--smriti-folders-pill-ink)] border border-[var(--smriti-folders-card-border)] shadow-[0_1px_2px_rgba(225,29,72,0.06)] active:scale-95 transition-micro cursor-pointer"
           >
-            <Plus size={13} strokeWidth={2.2} />
+            <Plus size={12} strokeWidth={2.3} />
             <span>New Folder</span>
           </button>
         </div>
 
-        {/* Clean Minimalist Subject Cards */}
+        {/* Clean Crisp White Subject Cards with Rose Accent & Total Plays Rollup */}
         <div className="space-y-2.5">
           {deduplicatedSubjects.length === 0 ? (
-            <div className="py-8 px-4 text-center space-y-3 bg-white/80 border border-dashed border-rose-200 rounded-2xl">
-              <div className="size-11 rounded-2xl bg-white border border-rose-200 text-rose-400 mx-auto flex items-center justify-center shadow-2xs">
+            <div className="py-8 px-4 text-center space-y-3 bg-[var(--smriti-surface)] border border-dashed border-[var(--smriti-folders-card-border)] rounded-2xl">
+              <div className="size-11 rounded-2xl bg-[var(--smriti-folders-icon-bg)] border border-[var(--smriti-folders-card-border)] text-[var(--smriti-folders-icon-ink)] mx-auto flex items-center justify-center">
                 <Folder size={20} />
               </div>
               <div className="space-y-1">
-                <h4 className="text-xs font-bold text-slate-900">No subject folders</h4>
-                <p className="text-[11px] text-slate-500 max-w-xs mx-auto">
+                <h4 className="text-xs font-bold text-[var(--smriti-ink)]">No subject folders</h4>
+                <p className="text-[11px] text-[var(--smriti-ink-muted)] max-w-xs mx-auto">
                   Create custom folders to organize your lectures and study recordings.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setIsCreateFolderOpen(true)}
-                className="px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold inline-flex items-center gap-1.5 shadow-2xs active:scale-95 transition-all cursor-pointer"
+                className="px-3.5 py-1.5 rounded-xl bg-[var(--smriti-brand)] text-[var(--smriti-brand-ink)] text-[11px] font-semibold inline-flex items-center gap-1.5 active:scale-95 transition-micro cursor-pointer"
               >
                 <FolderPlus size={13} />
                 <span>Create Folder</span>
@@ -2848,6 +2961,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
             deduplicatedSubjects.map((subject) => {
               const subjectAudios = audiosBySubject.get(subject.id) || audiosBySubject.get(subject.name.toLowerCase()) || [];
               const totalDuration = subjectAudios.reduce((acc, curr) => acc + curr.duration_seconds, 0);
+              const totalPlays = subjectAudios.reduce((acc, curr) => acc + (curr.play_count || 0), 0);
               const latestAudio = subjectAudios[0];
               const SubjectIcon = getSubjectIcon(subject.icon_name);
 
@@ -2855,28 +2969,33 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                 <div
                   key={subject.id}
                   onClick={() => handleOpenSubject(subject.id)}
-                  className="group relative flex items-center justify-between rounded-2xl bg-white/95 hover:bg-white border border-rose-200/90 hover:border-rose-400/80 px-3.5 py-3 shadow-[0_4px_12px_-3px_rgba(190,24,93,0.10)] transition-all cursor-pointer active:scale-[0.99] gap-3"
+                  className="group relative flex items-center justify-between rounded-2xl bg-[var(--smriti-surface)] border border-[var(--smriti-folders-card-border)] hover:border-rose-300 px-3.5 py-3 shadow-[0_2px_10px_-2px_rgba(225,29,72,0.07)] transition-micro cursor-pointer active:scale-[0.99] gap-3"
                 >
-                  {/* Left: Minimalist Subject Icon */}
-                  <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-rose-100 to-pink-100 text-rose-700 border border-rose-200/80 flex items-center justify-center shrink-0 shadow-2xs group-hover:scale-105 transition-transform">
-                    <SubjectIcon size={20} strokeWidth={2.2} />
+                  {/* Left: Editorial Subject Icon with Rose-Blush Accent */}
+                  <div className="w-11 h-11 rounded-xl bg-[var(--smriti-folders-icon-bg)] text-[var(--smriti-folders-icon-ink)] border border-[var(--smriti-folders-card-border)] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                    <SubjectIcon size={20} strokeWidth={2.1} />
                   </div>
 
-                  {/* Middle: Subject Title & Clean Subtitle */}
+                  {/* Middle: Wrap-Safe Subject Title & Telemetry */}
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <h3 className="text-[15px] font-bold text-slate-900 group-hover:text-rose-600 transition-colors truncate">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <h3 className="text-[15px] font-bold text-[var(--smriti-ink)] group-hover:text-[var(--smriti-folders-count)] transition-colors leading-snug line-clamp-2">
                         {subject.name}
                       </h3>
+                      {totalPlays > 0 && (
+                        <span className="inline-flex items-center whitespace-nowrap text-[10.5px] font-semibold tabular-nums px-2 py-0.5 rounded-full bg-[var(--smriti-folders-icon-bg)] border border-[var(--smriti-folders-card-border)] text-[var(--smriti-folders-count)]">
+                          {totalPlays}× plays
+                        </span>
+                      )}
                     </div>
-                    <p className="text-xs font-medium text-slate-600 tabular-nums mt-0.5 truncate">
+                    <p className="text-xs font-medium text-[var(--smriti-ink-muted)] tabular-nums mt-0.5 flex flex-wrap items-center gap-x-1.5">
                       {subjectAudios.length > 0
                         ? `${subjectAudios.length} ${subjectAudios.length === 1 ? 'lesson' : 'lessons'} · ${formatDuration(totalDuration)}`
                         : 'No recordings yet'}
                     </p>
                     {latestAudio && (
-                      <p className="text-xs text-rose-900/70 truncate mt-0.5">
-                        Recent: <span className="font-medium text-slate-700">{latestAudio.title}</span>
+                      <p className="text-xs text-[var(--smriti-ink-muted)] line-clamp-1 mt-0.5">
+                        Recent: <span className="font-medium text-[var(--smriti-ink)]">{latestAudio.title}</span>
                       </p>
                     )}
                   </div>
@@ -2886,10 +3005,10 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                     <button
                       type="button"
                       onClick={(e) => handleToggleFolderMenu(e, subject)}
-                      className={`p-2 rounded-xl transition-all cursor-pointer ${
+                      className={`p-2 rounded-xl transition-colors cursor-pointer ${
                         activeMenuFolderId === subject.id
-                          ? 'text-rose-600 bg-rose-50'
-                          : 'text-slate-400 hover:text-slate-700 hover:bg-rose-50/60'
+                          ? 'text-[var(--smriti-folders-count)] bg-[var(--smriti-folders-icon-bg)]'
+                          : 'text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-folders-count)] hover:bg-[var(--smriti-folders-icon-bg)]'
                       }`}
                       title={`Folder options for ${subject.name}`}
                       aria-label={`Folder options for ${subject.name}`}
@@ -2899,7 +3018,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                         Delete {subject.name} folder
                       </span>
                     </button>
-                    <div className="text-slate-300 group-hover:text-rose-600 transition-colors pr-1">
+                    <div className="text-[var(--smriti-ink-muted)] group-hover:text-[var(--smriti-folders-count)] transition-colors pr-1">
                       <ChevronRight size={17} className="group-hover:translate-x-0.5 transition-transform" />
                     </div>
                   </div>
@@ -2910,14 +3029,17 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
         </div>
       </div>
 
+      {/* Policy-Safe Inline Library Ad Slot (auto-collapses offline or before Ad IDs linked) */}
+      <AdSlot placement="library_banner" />
+
       {/* 4. Recent Audio Notes or Quick Start Guide */}
       {audioItems.length > 0 ? (
-        <div className="bg-white border border-slate-200/80 rounded-3xl p-3.5 sm:p-4 space-y-3 shadow-2xs">
+        <div className="bg-[var(--smriti-surface)] border border-[var(--smriti-border)] rounded-3xl p-3.5 sm:p-4 space-y-3 shadow-2xs">
           <div className="flex items-center justify-between px-1">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-700">
+            <span className="text-xs font-bold uppercase tracking-wider text-[var(--smriti-ink)]">
               Recent Audio Notes
             </span>
-            <span className="text-[11px] font-mono text-slate-400 font-semibold">
+            <span className="text-[11px] font-mono tabular-nums text-[var(--smriti-ink-muted)] font-semibold">
               {audioItems.length} total
             </span>
           </div>
@@ -2935,7 +3057,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                       onPlayAudio(audio);
                     }
                   }}
-                  className="group bg-slate-50/60 hover:bg-slate-100/80 border border-slate-200/60 hover:border-slate-300/80 rounded-2xl p-3 flex items-center justify-between gap-3 transition-all cursor-pointer shadow-2xs active:scale-[0.99]"
+                  className="group bg-[var(--smriti-surface-tint)] hover:bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)] rounded-2xl p-3 flex items-center justify-between gap-3 transition-micro cursor-pointer active:scale-[0.99]"
                 >
                   <div className="flex items-center gap-3 min-w-0 flex-1">
                     <button
@@ -2948,8 +3070,8 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                           onPlayAudio(audio);
                         }
                       }}
-                      className={`size-9 rounded-xl flex items-center justify-center shrink-0 shadow-2xs transition-transform active:scale-90 ${
-                        isPlaying ? 'bg-emerald-500 text-white shadow-emerald-500/20' : 'bg-white border border-slate-200 text-slate-800 hover:bg-slate-50'
+                      className={`size-9 rounded-xl flex items-center justify-center shrink-0 transition-transform active:scale-90 ${
+                        isPlaying ? 'bg-[var(--smriti-saffron)] text-white' : 'bg-[var(--smriti-surface)] border border-[var(--smriti-border)] text-[var(--smriti-ink)]'
                       }`}
                       aria-label={isPlaying ? `Pause ${audio.title}` : `Play ${audio.title}`}
                     >
@@ -2957,32 +3079,21 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                     </button>
 
                     <div className="min-w-0 flex-1">
-                      <h4 className="text-xs sm:text-sm font-bold text-slate-900 group-hover:text-blue-600 transition-colors truncate">
+                      <h4 className="text-xs sm:text-sm font-bold text-[var(--smriti-ink)] group-hover:text-[var(--smriti-saffron)] transition-colors line-clamp-2 leading-snug">
                         {audio.title}
                       </h4>
-                      <p className="text-[11px] text-slate-500 font-medium truncate mt-0.5 flex items-center gap-1.5">
-                        <span className="font-semibold text-slate-700">{audio.subject_name || 'General'}</span>
-                        <span>•</span>
-                        <span>{formatDuration(audio.duration_seconds)}</span>
-                        <span>•</span>
-                        {(() => {
-                          const playTheme = getPlayCountTheme(audio.play_count);
-                          return (
-                            <span
-                              className={`shrink-0 whitespace-nowrap text-[9.5px] font-bold px-1.5 py-0.2 rounded-md border font-mono ${playTheme.badgeClass}`}
-                              title={`Play count: ${audio.play_count || 0} (${playTheme.label})`}
-                            >
-                              {formatPlayCountBadge(audio.play_count)}
-                            </span>
-                          );
-                        })()}
+                      <div className="text-[11px] text-[var(--smriti-ink-muted)] font-medium mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                        <span className="font-semibold text-[var(--smriti-ink)]">{audio.subject_name || 'General'}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-mono tabular-nums">{formatDuration(audio.duration_seconds)}</span>
                         {audio.is_favorite && <Star size={11} className="text-amber-500 fill-amber-500" />}
-                      </p>
+                      </div>
                     </div>
                   </div>
 
-                  <div className="text-slate-300 group-hover:text-slate-600 transition-colors pr-1">
-                    <ChevronRight size={15} className="group-hover:translate-x-0.5 transition-transform" />
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <PlayCountInstrument playCount={audio.play_count || 0} variant="card" />
+                    <ChevronRight size={15} className="text-[var(--smriti-ink-muted)] group-hover:translate-x-0.5 transition-transform" />
                   </div>
                 </div>
               );
@@ -2990,13 +3101,13 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
           </div>
         </div>
       ) : (
-        <div className="bg-gradient-to-br from-white via-slate-50/60 to-emerald-50/20 border border-slate-200/80 rounded-3xl p-5 text-center space-y-3.5 shadow-2xs">
-          <div className="size-11 rounded-2xl bg-emerald-50 border border-emerald-200/60 text-emerald-700 mx-auto flex items-center justify-center shadow-2xs">
+        <div className="bg-[var(--smriti-surface)] border border-[var(--smriti-border)] rounded-3xl p-5 text-center space-y-3.5 shadow-2xs">
+          <div className="size-11 rounded-2xl bg-[var(--smriti-emerald)]/12 border border-[var(--smriti-emerald)]/25 text-[var(--smriti-emerald)] mx-auto flex items-center justify-center">
             <Mic size={22} strokeWidth={2.2} />
           </div>
           <div className="space-y-1">
-            <h3 className="text-sm font-bold text-slate-900">Start Your Audio Study Vault</h3>
-            <p className="text-xs text-slate-500 max-w-xs mx-auto leading-relaxed">
+            <h3 className="text-sm font-bold text-[var(--smriti-ink)]">Start Your Audio Study Vault</h3>
+            <p className="text-xs text-[var(--smriti-ink-muted)] max-w-xs mx-auto leading-relaxed">
               Capture your first lesson, voice reflection, or upload lecture audio to activate spaced retention repeats.
             </p>
           </div>
@@ -3004,7 +3115,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
             <button
               type="button"
               onClick={onGoToRecord}
-              className="px-4 py-2 rounded-xl bg-slate-950 hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-2xs active:scale-95 transition-all cursor-pointer"
+              className="px-4 py-2 rounded-xl bg-[var(--smriti-brand)] text-[var(--smriti-brand-ink)] text-xs font-semibold inline-flex items-center gap-1.5 shadow-2xs active:scale-95 transition-micro cursor-pointer"
             >
               <Mic size={14} />
               <span>Record Note</span>
@@ -3012,7 +3123,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
             <button
               type="button"
               onClick={() => handleTriggerUpload()}
-              className="px-4 py-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-200/80 text-slate-800 text-xs font-semibold inline-flex items-center gap-1.5 shadow-2xs active:scale-95 transition-all cursor-pointer"
+              className="px-4 py-2 rounded-xl bg-[var(--smriti-surface-subtle)] hover:bg-[var(--smriti-surface-tint)] border border-[var(--smriti-border)] text-[var(--smriti-ink)] text-xs font-semibold inline-flex items-center gap-1.5 shadow-2xs active:scale-95 transition-micro cursor-pointer"
             >
               <Upload size={14} />
               <span>Upload Audio</span>
@@ -3025,25 +3136,25 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
       {searchQuery.trim() && (
         <div className="space-y-2 pt-1">
           <div className="flex items-center justify-between px-0.5">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--smriti-ink-muted)]">
               Matching Audio Notes ({allFilteredAudios.length})
             </h3>
           </div>
 
           <div className="space-y-2">
             {allFilteredAudios.length === 0 ? (
-              <Empty className="bg-white border border-slate-200 rounded-2xl p-5 text-center shadow-2xs">
+              <Empty className="bg-[var(--smriti-surface)] border border-[var(--smriti-border)] rounded-[22px] p-5 text-center shadow-2xs">
                 <EmptyHeader>
                   <EmptyMedia
                     variant="icon"
-                    className="w-9 h-9 rounded-full bg-slate-100 text-slate-400 mx-auto flex items-center justify-center mb-0.5"
+                    className="w-9 h-9 rounded-full bg-[var(--smriti-surface-subtle)] text-[var(--smriti-ink-muted)] mx-auto flex items-center justify-center mb-0.5"
                   >
                     <Search size={18} />
                   </EmptyMedia>
-                  <EmptyTitle className="text-xs font-bold text-slate-800">
+                  <EmptyTitle className="text-xs font-bold text-[var(--smriti-ink)]">
                     No individual notes matched "{searchQuery}"
                   </EmptyTitle>
-                  <EmptyDescription className="text-[11px] text-slate-500">
+                  <EmptyDescription className="text-[11px] text-[var(--smriti-ink-muted)]">
                     Try searching with another keyword or explore your subject folders.
                   </EmptyDescription>
                 </EmptyHeader>
@@ -3059,32 +3170,25 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                       onPlayAudio(audio);
                     }
                   }}
-                  className="bg-white border border-slate-200 hover:border-slate-300 rounded-2xl p-3 flex items-center justify-between gap-3 cursor-pointer transition-all shadow-2xs hover:shadow-xs"
+                  className="bg-[var(--smriti-surface)] border border-[var(--smriti-border)] hover:border-[var(--smriti-border-strong)] rounded-[20px] p-3 flex items-center justify-between gap-3 cursor-pointer transition-all shadow-2xs"
                 >
                   <div className="flex-1 min-w-0">
-                    <span className="text-[10px] font-mono font-bold text-slate-500 uppercase">
+                    <span className="text-[10px] font-mono font-bold text-[var(--smriti-ink-muted)] uppercase">
                       {audio.subject_name || 'Academic'}
                     </span>
-                    <h4 className="text-xs font-bold text-slate-900 truncate">
+                    <h4 className="text-xs font-bold text-[var(--smriti-ink)] line-clamp-2 leading-snug">
                       {audio.title}
                     </h4>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
-                    <span className="text-[11px] font-mono text-slate-400">
+                    <span className="text-[11px] font-mono text-[var(--smriti-ink-muted)] tabular-nums">
                       {formatDuration(audio.duration_seconds)}
                     </span>
-                    {(() => {
-                      const playTheme = getPlayCountTheme(audio.play_count);
-                      return (
-                        <span
-                          className={`shrink-0 whitespace-nowrap text-[9.5px] font-bold px-1.5 py-0.2 rounded-md border font-mono ${playTheme.badgeClass}`}
-                          title={`Play count: ${audio.play_count || 0} (${playTheme.label})`}
-                        >
-                          {formatPlayCountBadge(audio.play_count)}
-                        </span>
-                      );
-                    })()}
-                    <ChevronRight size={14} className="text-slate-400" />
+                    <PlayCountInstrument
+                      playCount={audio.play_count || 0}
+                      variant="compact"
+                    />
+                    <ChevronRight size={14} className="text-[var(--smriti-ink-muted)]" />
                   </div>
                 </div>
               ))
@@ -3100,7 +3204,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
             role="dialog"
             aria-modal="true"
             aria-labelledby="delete-subject-title"
-            className="fixed inset-0 z-[70] flex items-center justify-center p-4 sm:p-6 bg-slate-950/75 backdrop-blur-md overflow-y-auto safe-top safe-bottom animate-in fade-in duration-200"
+            className="fixed inset-0 z-[70] flex items-center justify-center p-4 sm:p-6 smriti-scrim overflow-y-auto safe-top safe-bottom animate-in fade-in duration-200"
             onClick={() => !isDeletingSubject && setSubjectToDelete(null)}
           >
             <div

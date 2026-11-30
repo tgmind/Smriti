@@ -167,7 +167,7 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
         onClick={isMicroPill ? () => toastService.dismiss(toast.id) : undefined}
-        className={`pointer-events-auto bg-slate-900/95 backdrop-blur-md text-white border border-slate-700/80 shadow-[0_14px_34px_-6px_rgba(15,23,42,0.38)] max-w-[calc(100vw-24px)] sm:max-w-sm w-fit min-w-[240px] transition-all duration-150 ${
+        className={`pointer-events-auto bg-[#241F3B] text-[#FAF5EE] border border-[#3F3750] shadow-[0_12px_28px_rgba(28,22,19,0.22)] max-w-[calc(100vw-24px)] sm:max-w-sm w-fit min-w-[240px] transition-micro ${
           isMicroPill
             ? 'rounded-full px-4 py-2.5 cursor-pointer active:scale-98'
             : 'rounded-2xl px-3.5 py-2.5'

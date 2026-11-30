@@ -28,7 +28,8 @@ describe('SyncStatusToast UI Component', () => {
     expect(html).toContain('Mobile Data');
     expect(html).toContain('Wi-Fi Only Sync is active');
     expect(html).toContain('Sync Anyway');
-    expect(html).toContain('bg-slate-900/95');
+    expect(html).toContain('bg-[#241F3B]');
+    expect(html).not.toContain('backdrop-blur');
     expect(html).toContain('text-amber-400');
     expect(html).toContain('aria-label="Dismiss notification"');
   });
@@ -48,7 +49,8 @@ describe('SyncStatusToast UI Component', () => {
     expect(html).toContain('Wi-Fi Connected');
     expect(html).toContain('Google Drive sync resumed automatically.');
     expect(html).toContain('text-emerald-400');
-    expect(html).toContain('bg-slate-900/95');
+    expect(html).toContain('bg-[#241F3B]');
+    expect(html).not.toContain('backdrop-blur');
   });
 
   it('renders offline toast with alert styling', () => {
@@ -66,6 +68,7 @@ describe('SyncStatusToast UI Component', () => {
     expect(html).toContain('Offline Mode');
     expect(html).toContain('text-rose-400');
     expect(html).toContain('No internet connection');
-    expect(html).toContain('bg-slate-900/95');
+    expect(html).toContain('bg-[#241F3B]');
+    expect(html).not.toContain('backdrop-blur');
   });
 });

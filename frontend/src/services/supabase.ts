@@ -9,17 +9,22 @@ export const isSupabaseConfigured = Boolean(
 );
 
 export const supabase: SupabaseClient | null = isSupabaseConfigured
-  ? createClient(supabaseUrl, supabaseAnonKey)
+  ? createClient(supabaseUrl, supabaseAnonKey, {
+      auth: {
+        flowType: 'pkce',
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: true,
+      },
+    })
   : null;
 
-// Default foundational subject for academic organization - platform starts clean with only the General folder
+// Default foundational subject for academic organization
 export const DEFAULT_SUBJECTS: Subject[] = [
-  { id: 'general', name: 'General', icon_name: 'BookOpen', color_hex: '#38bdf8', description: 'General study & lecture notes', sort_order: 1 },
+  { id: 'general', name: 'General', icon_name: 'BookOpen', color_hex: '#241F3B', description: 'General study & lecture notes', sort_order: 1 },
 ];
 
 export const DEMO_SUBJECTS: Subject[] = DEFAULT_SUBJECTS;
-
-// Empty initial datasets - platform starts clean with zero fake content
 export const DEMO_AUDIO_ITEMS: AudioItem[] = [];
 export const DEMO_REVISION_ITEMS: RevisionItem[] = [];
 export const DEMO_DAILY_STATS: DailyStudyStats[] = [];
@@ -29,9 +34,55 @@ export const DEFAULT_USER_SETTINGS: UserSettings = {
   default_playback_speed: 1.0,
   auto_rewind_seconds: 5,
   cache_limit_mb: 250,
-  theme_mode: 'dark',
-  offline_sync_wifi_only: true
+  theme_mode: 'light',
+  offline_sync_wifi_only: true,
+  show_mobile_data_meter: true,
+  audio_effects: {
+    eqPreset: 'voice_clarity',
+    skipSilence: false,
+    loudnessBoost: false,
+    noiseReductionLevel: 'balanced',
+    normalizeOnSave: true,
+  },
 };
+
+// Account-Scoped Settings Persistence //
+
+export function getSettingsStorageKey(userId?: string | null): string {
+  const uid = userId && userId.trim() ? userId.trim() : 'guest';
+  return `smriti_settings_${uid}`;
+}
+
+export function loadUserSettings(userId?: string | null): UserSettings {
+  if (typeof localStorage === 'undefined') return { ...DEFAULT_USER_SETTINGS };
+  const scopedKey = getSettingsStorageKey(userId);
+  try {
+    const raw =
+      localStorage.getItem(scopedKey) ||
+      localStorage.getItem('smriti_settings') ||
+      localStorage.getItem('smriti_user_settings');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return { ...DEFAULT_USER_SETTINGS, ...parsed };
+    }
+  } catch {
+    // Ignore parse errors
+  }
+  return { ...DEFAULT_USER_SETTINGS };
+}
+
+export function saveUserSettings(settings: UserSettings, userId?: string | null): void {
+  if (typeof localStorage === 'undefined') return;
+  const scopedKey = getSettingsStorageKey(userId);
+  try {
+    const json = JSON.stringify(settings);
+    localStorage.setItem(scopedKey, json);
+    // Keep legacy key mirrored so older background utilities stay consistent
+    localStorage.setItem('smriti_user_settings', json);
+  } catch {
+    // Ignore quota errors
+  }
+}
 
 // Data Export Utilities //
 
@@ -44,7 +95,7 @@ export function exportDataAsJSON(data: {
   const exportPayload = {
     exported_at: new Date().toISOString(),
     platform: 'SMRITI Educational Platform',
-    version: '1.0.0',
+    version: '2.0.0',
     ...data
   };
 
@@ -78,9 +129,255 @@ export function exportDataAsCSV(dailyStats: DailyStudyStats[]) {
   URL.revokeObjectURL(url);
 }
 
-/**
- * Atomically increments the verified play count of an audio item in Supabase via RPC.
- */
+// Unified Google OAuth + Encrypted Drive Token Vault Helpers (App + Web + PWA) //
+
+export async function signInWithGooglePKCE(): Promise<void> {
+  if (!supabase?.auth?.signInWithOAuth) {
+    throw new Error('Supabase Auth is not configured.');
+  }
+
+  const redirectTo =
+    typeof window !== 'undefined'
+      ? `${window.location.origin}${window.location.pathname}`
+      : 'https://smriti.pages.dev';
+
+  const { error } = await supabase.auth.signInWithOAuth({
+    provider: 'google',
+    options: {
+      redirectTo,
+      scopes: 'https://www.googleapis.com/auth/drive.file email profile',
+      queryParams: {
+        access_type: 'offline',
+        prompt: 'consent',
+      },
+    },
+  });
+
+  if (error) throw error;
+}
+
+export async function signInWithGoogleIdTokenNative(idToken: string): Promise<boolean> {
+  if (!supabase?.auth?.signInWithIdToken || !idToken) return false;
+  try {
+    const { data, error } = await supabase.auth.signInWithIdToken({
+      provider: 'google',
+      token: idToken,
+    });
+    if (error) {
+      console.warn('[Supabase] Native ID token sign-in notice:', error.message);
+      return false;
+    }
+    return Boolean(data?.session?.user);
+  } catch (err) {
+    console.warn('[Supabase] Native ID token sign-in exception:', err);
+    return false;
+  }
+}
+
+export async function signOutSupabase(): Promise<void> {
+  if (!supabase?.auth?.signOut) return;
+  try {
+    await supabase.auth.signOut();
+  } catch {
+    // Ignore sign-out errors when offline
+  }
+}
+
+export interface BootstrappedWorkspace {
+  profile: Record<string, any> | null;
+  settings: Partial<UserSettings> | null;
+  subjects: Subject[];
+  audioItems: AudioItem[];
+  revisionItems: RevisionItem[];
+  dailyStats: DailyStudyStats[];
+}
+
+export async function bootstrapWorkspaceFromSupabase(): Promise<BootstrappedWorkspace | null> {
+  if (!supabase?.rpc || !supabase?.auth?.getSession) return null;
+  try {
+    const { data: sessionData } = await supabase.auth.getSession();
+    if (!sessionData?.session?.user) {
+      return null;
+    }
+    const { data, error } = await supabase.rpc('rpc_bootstrap_user_workspace');
+    if (error || !data) {
+      return null;
+    }
+    return {
+      profile: data.profile || null,
+      settings: data.settings || null,
+      subjects: Array.isArray(data.subjects) ? data.subjects : [],
+      audioItems: Array.isArray(data.audio_items) ? data.audio_items : [],
+      revisionItems: Array.isArray(data.revision_schedule) ? data.revision_schedule : [],
+      dailyStats: Array.isArray(data.daily_statistics) ? data.daily_statistics : [],
+    };
+  } catch (err) {
+    console.warn('[Supabase] Workspace bootstrap notice:', err);
+    return null;
+  }
+}
+
+export async function saveUserSettingsToSupabase(settings: UserSettings): Promise<boolean> {
+  if (!supabase?.from || !supabase?.auth?.getSession) return false;
+  try {
+    const { data: sessionData } = await supabase.auth.getSession();
+    const userId = sessionData?.session?.user?.id;
+    if (!userId) return false;
+
+    const { error } = await supabase
+      .from('user_settings')
+      .upsert(
+        {
+          user_id: userId,
+          daily_listening_goal_minutes: settings.daily_listening_goal_minutes,
+          default_playback_speed: settings.default_playback_speed,
+          auto_rewind_seconds: settings.auto_rewind_seconds,
+          cache_limit_mb: settings.cache_limit_mb,
+          theme_mode: settings.theme_mode,
+          offline_sync_wifi_only: settings.offline_sync_wifi_only,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'user_id' }
+      );
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
+export async function storeDriveRefreshTokenInVault(params: {
+  refreshToken?: string;
+  serverAuthCode?: string;
+  redirectUri?: string;
+  googleEmail?: string;
+}): Promise<{ stored: boolean; accessToken?: string; expiresIn?: number } | null> {
+  if (!supabase?.functions?.invoke) return null;
+  try {
+    const { data, error } = await supabase.functions.invoke('drive-token-store', {
+      body: {
+        refresh_token: params.refreshToken,
+        server_auth_code: params.serverAuthCode,
+        redirect_uri: params.redirectUri,
+        google_email: params.googleEmail,
+      },
+    });
+    if (error) {
+      console.warn('[Supabase] drive-token-store notice:', error.message);
+      return null;
+    }
+    return {
+      stored: Boolean(data?.stored),
+      accessToken: data?.access_token,
+      expiresIn: data?.expires_in,
+    };
+  } catch (err) {
+    console.warn('[Supabase] drive-token-store exception:', err);
+    return null;
+  }
+}
+
+export async function refreshDriveAccessTokenFromVault(): Promise<{
+  accessToken?: string;
+  expiresIn?: number;
+  reauthRequired?: boolean;
+}> {
+  if (!supabase?.functions?.invoke || !supabase?.auth?.getSession) return {};
+  try {
+    const { data: sessionData } = await supabase.auth.getSession();
+    if (!sessionData?.session?.user) {
+      return {};
+    }
+
+    const { data, error } = await supabase.functions.invoke('drive-token-refresh', {
+      body: {},
+    });
+    if (error) {
+      const msg = error.message || '';
+      if (msg.includes('401') || msg.includes('DRIVE_REAUTH_REQUIRED')) {
+        return { reauthRequired: true };
+      }
+      return {};
+    }
+    if (data?.code === 'DRIVE_REAUTH_REQUIRED') {
+      return { reauthRequired: true };
+    }
+    return {
+      accessToken: data?.access_token,
+      expiresIn: data?.expires_in,
+    };
+  } catch {
+    return {};
+  }
+}
+
+export async function revokeDriveTokenInVault(): Promise<void> {
+  if (!supabase?.functions?.invoke) return;
+  try {
+    await supabase.functions.invoke('drive-token-revoke', { body: {} });
+  } catch {
+    // Ignore revoke failures on signout
+  }
+}
+
+// Atomic Playback & Spaced-Repetition Sync //
+
+export async function recordVerifiedListenInSupabase(params: {
+  eventId: string;
+  audio: AudioItem;
+  deviceId?: string;
+  startTs: string;
+  endTs: string;
+  actualSeconds: number;
+  completionPct: number;
+  isCompleted: boolean;
+  speed: number;
+}): Promise<{ playCount: number | null; deduplicated?: boolean }> {
+  if (!supabase) return { playCount: null };
+
+  try {
+    const sessionData = supabase.auth?.getSession ? (await supabase.auth.getSession()).data : null;
+    if (!sessionData?.session?.user) {
+      return { playCount: null };
+    }
+
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(params.audio.id);
+
+    const { data, error } = await supabase.rpc('rpc_record_verified_listen', {
+      p_event_id: params.eventId,
+      p_audio_id: isUuid ? params.audio.id : null,
+      p_google_drive_file_id: params.audio.google_drive_file_id || null,
+      p_title: params.audio.title || 'Untitled Note',
+      p_subject_name: params.audio.subject_name || 'General',
+      p_duration_seconds: params.audio.duration_seconds || 0,
+      p_device_id: params.deviceId || 'web',
+      p_start_ts: params.startTs,
+      p_end_ts: params.endTs,
+      p_actual_seconds: params.actualSeconds,
+      p_completion_pct: params.completionPct,
+      p_is_completed: params.isCompleted,
+      p_speed: params.speed,
+      p_client_recorded_at: params.endTs,
+    });
+
+    if (error) {
+      // Fallback to legacy RPC only if migration 20261130000001 has not been applied yet
+      if (params.isCompleted) {
+        const legacyCount = await incrementAudioPlayCountInSupabase(params.audio, 1);
+        return { playCount: legacyCount };
+      }
+      return { playCount: null };
+    }
+
+    return {
+      playCount: typeof data?.play_count === 'number' ? data.play_count : null,
+      deduplicated: Boolean(data?.deduplicated),
+    };
+  } catch (err) {
+    console.warn('[Supabase] recordVerifiedListenInSupabase exception:', err);
+    return { playCount: null };
+  }
+}
+
 export async function incrementAudioPlayCountInSupabase(
   audio: AudioItem,
   increment: number = 1
@@ -88,10 +385,9 @@ export async function incrementAudioPlayCountInSupabase(
   if (!supabase) return null;
 
   try {
-    const { data: sessionData } = await supabase.auth.getSession();
+    const sessionData = supabase.auth?.getSession ? (await supabase.auth.getSession()).data : null;
     if (!sessionData?.session?.user) return null;
 
-    // Check if audio.id is a valid UUID
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(audio.id);
 
     const { data, error } = await supabase.rpc('increment_audio_play_count', {
@@ -115,13 +411,28 @@ export async function incrementAudioPlayCountInSupabase(
   }
 }
 
+export async function submitRecallReviewInSupabase(
+  revisionId: string,
+  rating: number
+): Promise<boolean> {
+  if (!supabase) return false;
+  try {
+    const sessionData = supabase.auth?.getSession ? (await supabase.auth.getSession()).data : null;
+    if (!sessionData?.session?.user) return false;
+    const { error } = await supabase.rpc('rpc_submit_recall_review', {
+      p_revision_id: revisionId,
+      p_rating: rating,
+      p_reviewed_at: new Date().toISOString(),
+    });
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Registers or synchronizes student profile telemetry in Supabase.
- * - Records student email, display name, and activity timestamp so the admin
- *   can see the live registered user count.
- * - Enforces remote administrator bans: if the user is marked `is_blocked = true`
- *   in Supabase, immediately returns blocked status.
- * - Offline-first resilient: fails gracefully to local cache when offline.
+ * Synchronizes the authenticated student's own profile via JWT-scoped `sync_my_profile`.
+ * Fails safely to offline fallback if offline or before migration rollout.
  */
 export async function syncStudentProfileWithSupabase(profile: {
   email: string;
@@ -154,14 +465,14 @@ export async function syncStudentProfileWithSupabase(profile: {
   if (!supabase) return getOfflineBlockedFallback();
 
   try {
-    const { data, error } = await supabase.rpc('register_or_sync_student', {
-      p_email: profile.email,
+    const { data, error } = await supabase.rpc('sync_my_profile', {
       p_display_name: profile.name || null,
-      p_avatar_url: profile.picture || null
+      p_avatar_url: profile.picture || null,
+      p_google_drive_connected: true
     });
 
     if (error) {
-      console.warn('[Supabase] register_or_sync_student notice:', error.message);
+      console.warn('[Supabase] sync_my_profile notice:', error.message);
       return getOfflineBlockedFallback();
     }
 
@@ -204,24 +515,9 @@ export async function syncStudentProfileWithSupabase(profile: {
 }
 
 /**
- * Checks whether an account is currently blocked by the administrator.
- * Fast, non-blocking check suitable for app startup or periodic sync.
+ * Checks whether the current JWT-authenticated student is blocked by the administrator.
  */
-export async function checkStudentStatus(email?: string): Promise<UserStatus> {
-  let targetEmail = email;
-
-  if (!targetEmail) {
-    try {
-      const cached = localStorage.getItem('smriti_user_status');
-      if (cached) {
-        const parsed = JSON.parse(cached);
-        targetEmail = parsed?.email;
-      }
-    } catch {
-      // Ignore parse errors
-    }
-  }
-
+export async function checkStudentStatus(_email?: string): Promise<UserStatus> {
   const getOfflineBlockedFallback = (): UserStatus => {
     try {
       if (localStorage.getItem('smriti_blocked_user') === 'true') {
@@ -237,17 +533,15 @@ export async function checkStudentStatus(email?: string): Promise<UserStatus> {
     return { isBlocked: false, role: 'student' };
   };
 
-  if (!targetEmail || !supabase) {
+  if (!supabase) {
     return getOfflineBlockedFallback();
   }
 
   try {
-    const { data, error } = await supabase.rpc('check_user_status', {
-      p_email: targetEmail
-    });
+    const { data, error } = await supabase.rpc('check_my_status');
 
     if (error) {
-      console.warn('[Supabase] check_user_status notice:', error.message);
+      console.warn('[Supabase] check_my_status notice:', error.message);
       return getOfflineBlockedFallback();
     }
 
@@ -282,4 +576,3 @@ export async function checkStudentStatus(email?: string): Promise<UserStatus> {
     return getOfflineBlockedFallback();
   }
 }
-

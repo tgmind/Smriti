@@ -52,6 +52,12 @@ jobs:
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY || 'sb_publishable_Jv7t8irT0s7wTNheRXMUpQ_SrNOB-0n' }}
           VITE_GOOGLE_CLIENT_ID: ${{ secrets.VITE_GOOGLE_CLIENT_ID || '964954219665-jf8pdaq8n3aejm2hf45p68nmcmc710mb.apps.googleusercontent.com' }}
 
+      - name: Sync Web Bundle into Android Assets
+        run: |
+          rm -rf android/app/src/main/assets/dist
+          mkdir -p android/app/src/main/assets/dist
+          cp -r frontend/dist/* android/app/src/main/assets/dist/
+
       - name: Setup Java JDK
         uses: actions/setup-java@v4
         with:

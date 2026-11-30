@@ -1,14 +1,35 @@
 import React, { useState, useMemo } from 'react';
-import { Play, BookOpen, RotateCcw } from 'lucide-react';
+import {
+  Play,
+  BookOpen,
+  RotateCcw,
+  Flame,
+  Brain,
+  Target,
+  Clock,
+  Sparkles,
+  TrendingUp,
+} from 'lucide-react';
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  Tooltip,
+  Cell,
+} from 'recharts';
 import { AudioItem, DailyStudyStats, RevisionItem } from '../types';
 import { getPlayCountTheme, formatPlayCountBadge } from '../utils/playCountColor';
 import { formatDuration, calculateMemoryStrength } from '../services/learningEngine';
+import { AdSlot } from './sponsor/FocusCoverStage';
 
 export interface ProgressTabProps {
   audioItems?: AudioItem[];
   dailyStats?: DailyStudyStats[];
   revisionItems?: RevisionItem[];
+  dailyGoalMinutes?: number;
   onPlayAudio?: (audio: AudioItem) => void;
+  onStartRevision?: (items: RevisionItem[]) => void;
 }
 
 export type MasteryFilter =
@@ -18,42 +39,151 @@ export type MasteryFilter =
   | 'learned'
   | 'needs_revision';
 
+function computeStudyStreak(dailyStats: DailyStudyStats[]): number {
+  if (!dailyStats || dailyStats.length === 0) return 0;
+  const activeDates = new Set(
+    dailyStats
+      .filter((s) => (s.total_listening_seconds || 0) > 0 || (s.completed_plays || 0) > 0)
+      .map((s) => s.study_date)
+  );
+  if (activeDates.size === 0) return 0;
+
+  let streak = 0;
+  const cursor = new Date();
+  const todayIso = cursor.toISOString().split('T')[0];
+  if (!activeDates.has(todayIso)) {
+    // Allow streak to continue if yesterday was studied and today is just starting
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  while (true) {
+    const key = cursor.toISOString().split('T')[0];
+    if (!activeDates.has(key)) break;
+    streak++;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  return streak;
+}
+
 export const ProgressTab: React.FC<ProgressTabProps> = ({
   audioItems = [],
-  onPlayAudio
+  dailyStats = [],
+  revisionItems = [],
+  dailyGoalMinutes = 30,
+  onPlayAudio,
+  onStartRevision,
 }) => {
   const [activeFilter, setActiveFilter] = useState<MasteryFilter>('most_played');
 
-  // Compute 4-Tier mastery counts across all student audio notes
-  const masteryCounts = useMemo(() => {
+  const todayIso = new Date().toISOString().split('T')[0];
+
+  // Aggregate Analytics: Memory Strength, 4 Tiers, Streak, Goal, Recall Accuracy, Subject Mastery
+  const analytics = useMemo(() => {
     let tier1 = 0; // < 20 (Not Still Learned)
     let tier2 = 0; // 20..49 (Building Memory)
     let tier3 = 0; // 50..70 (In Memory)
     let tier4 = 0; // > 70 (Learned by Heart)
     let needsRevisionCount = 0;
+    let totalStrengthScore = 0;
+    let totalPlays = 0;
+
+    const subjectAccum = new Map<
+      string,
+      { name: string; tracks: number; totalPlays: number; totalStrength: number }
+    >();
 
     for (const item of audioItems) {
       const count = item.play_count || 0;
+      totalPlays += count;
       if (count < 20) tier1++;
       else if (count < 50) tier2++;
       else if (count <= 70) tier3++;
       else tier4++;
 
-      const mem = calculateMemoryStrength(count, item.last_played_at || item.last_listened_at);
+      const mem = calculateMemoryStrength(
+        count,
+        item.last_played_at || item.last_listened_at
+      );
+      totalStrengthScore += mem.score;
       if (mem.status === 'needs_revision') {
         needsRevisionCount++;
       }
+
+      const subName = item.subject_name || 'General';
+      const entry = subjectAccum.get(subName) || {
+        name: subName,
+        tracks: 0,
+        totalPlays: 0,
+        totalStrength: 0,
+      };
+      entry.tracks += 1;
+      entry.totalPlays += count;
+      entry.totalStrength += mem.score;
+      subjectAccum.set(subName, entry);
+    }
+
+    const avgStrength =
+      audioItems.length > 0 ? Math.round(totalStrengthScore / audioItems.length) : 0;
+
+    const subjectBreakdown = Array.from(subjectAccum.values())
+      .map((s) => ({
+        ...s,
+        avgStrength: s.tracks > 0 ? Math.round(s.totalStrength / s.tracks) : 0,
+      }))
+      .sort((a, b) => b.totalPlays - a.totalPlays)
+      .slice(0, 6);
+
+    const todayStat = dailyStats.find((d) => d.study_date === todayIso);
+    const todayMinutes = Math.round((todayStat?.total_listening_seconds || 0) / 60);
+    const goalPct = Math.min(
+      100,
+      Math.round((todayMinutes / Math.max(1, dailyGoalMinutes)) * 100)
+    );
+    const streakDays = computeStudyStreak(dailyStats);
+
+    const totalAssessments = dailyStats.reduce((a, b) => a + (b.assessments_taken || 0), 0);
+    const totalSuccess = dailyStats.reduce((a, b) => a + (b.successful_recalls || 0), 0);
+    const recallAccuracy =
+      totalAssessments > 0 ? Math.round((totalSuccess / totalAssessments) * 100) : null;
+
+    const dueRevisions = revisionItems.filter(
+      (r) => !r.next_review_due || r.next_review_due <= todayIso
+    );
+
+    // Build contiguous 7-day telemetry window
+    const byDate = new Map(dailyStats.map((d) => [d.study_date, d]));
+    const weeklySeries: Array<{ label: string; minutes: number; plays: number; isToday: boolean }> = [];
+    for (let offset = 6; offset >= 0; offset--) {
+      const d = new Date();
+      d.setDate(d.getDate() - offset);
+      const iso = d.toISOString().split('T')[0];
+      const stat = byDate.get(iso);
+      const dayLabel = d.toLocaleDateString('en-US', { weekday: 'short' }).slice(0, 2);
+      weeklySeries.push({
+        label: dayLabel,
+        minutes: Math.round((stat?.total_listening_seconds || 0) / 60),
+        plays: stat?.completed_plays || 0,
+        isToday: iso === todayIso,
+      });
     }
 
     return {
-      tier1, // < 20 (Red)
-      tier2, // 20..49 (Orange)
-      tier3, // 50..70 (Yellow)
-      tier4, // > 70 (Dark Green)
+      tier1,
+      tier2,
+      tier3,
+      tier4,
       needsRevisionCount,
-      total: audioItems.length
+      total: audioItems.length,
+      totalPlays,
+      avgStrength,
+      subjectBreakdown,
+      todayMinutes,
+      goalPct,
+      streakDays,
+      recallAccuracy,
+      dueRevisions,
+      weeklySeries,
     };
-  }, [audioItems]);
+  }, [audioItems, dailyStats, revisionItems, dailyGoalMinutes, todayIso]);
 
   // Filter and sort tracks according to the active tab
   const displayedTracks = useMemo(() => {
@@ -69,17 +199,15 @@ export const ProgressTab: React.FC<ProgressTabProps> = ({
           .sort((a, b) => {
             const memA = calculateMemoryStrength(a.play_count || 0, a.last_played_at || a.last_listened_at);
             const memB = calculateMemoryStrength(b.play_count || 0, b.last_played_at || b.last_listened_at);
-            return memA.score - memB.score; // Weakest memory first
+            return memA.score - memB.score;
           });
 
       case 'yet_to_learn':
-        // playCount < 50, sorted lowest-first so weak tracks surface immediately
         return list
           .filter((a) => (a.play_count || 0) < 50)
           .sort((a, b) => (a.play_count || 0) - (b.play_count || 0));
 
       case 'in_memory':
-        // 50 <= playCount <= 70, close to mastery
         return list
           .filter((a) => {
             const c = a.play_count || 0;
@@ -88,358 +216,411 @@ export const ProgressTab: React.FC<ProgressTabProps> = ({
           .sort((a, b) => (b.play_count || 0) - (a.play_count || 0));
 
       case 'learned':
-        // playCount > 70, learned by heart
         return list
           .filter((a) => (a.play_count || 0) > 70)
           .sort((a, b) => (b.play_count || 0) - (a.play_count || 0));
 
       case 'most_played':
       default:
-        // All tracks sorted descending by play count
         return list.sort((a, b) => (b.play_count || 0) - (a.play_count || 0));
     }
   }, [audioItems, activeFilter]);
 
   return (
-    <div className="space-y-4 pb-36 pt-3 px-4 max-w-md mx-auto animate-in">
-      {/* 1. Header with Vedic Philosophy Accent */}
-      <div className="pt-1 flex items-start justify-between">
+    <div className="space-y-4 pb-28 pt-3 px-4 max-w-md mx-auto">
+      {/* 1. Samsung One UI Viewing Area Headline */}
+      <div className="flex items-end justify-between gap-2 pt-1">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-              Study Progress
-            </h1>
-            <span className="px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-700 text-[11px] font-semibold border border-amber-500/20">
-              Smriti
-            </span>
-          </div>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Verified play count analytics &amp; memorization mastery.
+          <h2 className="text-[26px] font-extrabold text-[var(--smriti-ink)] tracking-tight leading-tight">
+            Mastery Analytics
+          </h2>
+          <p className="text-xs text-[var(--smriti-ink-muted)] mt-0.5 font-medium">
+            Learning strength, streak &amp; spaced recall insights
           </p>
         </div>
-
-        {/* Revision Due Alert Pill if applicable */}
-        {masteryCounts.needsRevisionCount > 0 && (
+        {analytics.dueRevisions.length > 0 && onStartRevision && (
           <button
-            onClick={() => setActiveFilter('needs_revision')}
-            className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-orange-50 border border-orange-200 text-orange-700 text-[11px] font-bold hover:bg-orange-100 transition-colors shadow-2xs cursor-pointer animate-pulse"
-            title="View notes that need revision"
+            type="button"
+            onClick={() => onStartRevision(analytics.dueRevisions)}
+            className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--smriti-saffron)] text-white text-xs font-bold shadow-xs active:scale-95 transition-all cursor-pointer"
           >
-            <RotateCcw size={12} className="text-orange-600" />
-            <span>{masteryCounts.needsRevisionCount} Needs Review</span>
+            <Brain size={13} />
+            <span>{analytics.dueRevisions.length} Due</span>
           </button>
         )}
       </div>
 
-      {/* 2. Mastery Breakdown Summary Strip (4-Tier Overview) */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-        {/* Tier 4: Learned by Heart (> 70) - Dark Green */}
-        <div
-          onClick={() => setActiveFilter('learned')}
-          className={`p-3 rounded-2xl border transition-all cursor-pointer shadow-2xs ${
-            activeFilter === 'learned'
-              ? 'bg-green-100/90 border-green-400 ring-2 ring-green-600/30'
-              : 'bg-green-50/70 border-green-200/90 hover:bg-green-100/60'
-          }`}
-          role="button"
-          tabIndex={0}
-          aria-label="Filter Learned by Heart tracks"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-green-800">
-              Learned by Heart
-            </span>
-            <span className="size-2 rounded-full bg-green-700" />
+      {/* 2. Samsung One UI Summary Focus Block: Strength · Daily Goal · Streak */}
+      <div className="rounded-[24px] bg-[var(--smriti-surface)] border border-[var(--smriti-border)] p-4 shadow-xs space-y-3">
+        <div className="grid grid-cols-3 gap-2">
+          <div className="rounded-[18px] bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)]/70 p-3">
+            <div className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[var(--smriti-ink-muted)]">
+              <Sparkles size={11} className="text-[var(--smriti-saffron)]" />
+              <span>Strength</span>
+            </div>
+            <div className="text-lg font-extrabold text-[var(--smriti-ink)] tabular-nums mt-1">
+              {analytics.avgStrength}%
+            </div>
+            <div className="text-[10px] font-medium text-[var(--smriti-ink-muted)] tabular-nums">
+              {analytics.totalPlays} total plays
+            </div>
           </div>
-          <div className="mt-1 flex items-baseline gap-1">
-            <span className="text-2xl font-extrabold text-green-950 tabular-nums">
-              {masteryCounts.tier4}
-            </span>
-            <span className="text-[11px] font-medium text-green-700">tracks</span>
+
+          <div className="rounded-[18px] bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)]/70 p-3">
+            <div className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[var(--smriti-ink-muted)]">
+              <Target size={11} className="text-[var(--smriti-emerald)]" />
+              <span>Daily Goal</span>
+            </div>
+            <div className="text-lg font-extrabold text-[var(--smriti-ink)] tabular-nums mt-1">
+              {analytics.todayMinutes}m
+            </div>
+            <div className="text-[10px] font-medium text-[var(--smriti-emerald)] tabular-nums">
+              of {dailyGoalMinutes}m ({analytics.goalPct}%)
+            </div>
           </div>
-          <span className="text-[10px] font-semibold text-green-800 block mt-0.5">
-            &gt; 70 Plays
-          </span>
+
+          <div className="rounded-[18px] bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)]/70 p-3">
+            <div className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[var(--smriti-ink-muted)]">
+              <Flame size={11} className="text-[var(--smriti-gold)]" />
+              <span>Streak</span>
+            </div>
+            <div className="text-lg font-extrabold text-[var(--smriti-ink)] tabular-nums mt-1">
+              {analytics.streakDays}d
+            </div>
+            <div className="text-[10px] font-medium text-[var(--smriti-ink-muted)] tabular-nums">
+              {analytics.recallAccuracy !== null
+                ? `${analytics.recallAccuracy}% recall`
+                : 'Verified only'}
+            </div>
+          </div>
         </div>
 
-        {/* Tier 3: In Memory (50..70) - Yellow */}
-        <div
-          onClick={() => setActiveFilter('in_memory')}
-          className={`p-3 rounded-2xl border transition-all cursor-pointer shadow-2xs ${
-            activeFilter === 'in_memory'
-              ? 'bg-yellow-100/90 border-yellow-400 ring-2 ring-yellow-500/30'
-              : 'bg-yellow-50/70 border-yellow-200/90 hover:bg-yellow-100/60'
-          }`}
-          role="button"
-          tabIndex={0}
-          aria-label="Filter In Memory tracks"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-yellow-800">
-              In Memory
+        {/* 7-Day Listening Exposure Chart */}
+        <div className="pt-1">
+          <div className="flex items-center justify-between text-[11px] font-semibold text-[var(--smriti-ink-muted)] mb-1.5">
+            <span className="inline-flex items-center gap-1">
+              <Clock size={11} />
+              <span>7-Day Verified Listening (mins)</span>
             </span>
-            <span className="size-2 rounded-full bg-yellow-500" />
-          </div>
-          <div className="mt-1 flex items-baseline gap-1">
-            <span className="text-2xl font-extrabold text-yellow-950 tabular-nums">
-              {masteryCounts.tier3}
+            <span className="tabular-nums font-mono text-[10px]">
+              {analytics.weeklySeries.reduce((s, d) => s + d.plays, 0)} plays / 7d
             </span>
-            <span className="text-[11px] font-medium text-yellow-700">tracks</span>
           </div>
-          <span className="text-[10px] font-semibold text-yellow-800 block mt-0.5">
-            50–70 Plays
-          </span>
-        </div>
-
-        {/* Tier 2: Building Memory (20..49) - Orange */}
-        <div
-          onClick={() => setActiveFilter('yet_to_learn')}
-          className={`p-3 rounded-2xl border transition-all cursor-pointer shadow-2xs ${
-            activeFilter === 'yet_to_learn'
-              ? 'bg-orange-100/90 border-orange-400 ring-2 ring-orange-500/30'
-              : 'bg-orange-50/70 border-orange-200/90 hover:bg-orange-100/60'
-          }`}
-          role="button"
-          tabIndex={0}
-          aria-label="Filter Building Memory tracks"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-orange-800">
-              Building Memory
-            </span>
-            <span className="size-2 rounded-full bg-orange-500" />
+          <div className="h-28 w-full">
+            <ResponsiveContainer width="100%" height={112}>
+              <BarChart data={analytics.weeklySeries} margin={{ top: 4, right: 2, left: 2, bottom: 0 }}>
+                <XAxis
+                  dataKey="label"
+                  axisLine={false}
+                  tickLine={false}
+                  tick={{ fontSize: 10, fill: 'var(--smriti-ink-muted)' }}
+                />
+                <Tooltip
+                  cursor={{ fill: 'rgba(181, 137, 30, 0.08)' }}
+                  contentStyle={{
+                    backgroundColor: 'var(--smriti-surface)',
+                    borderColor: 'var(--smriti-border)',
+                    borderRadius: '12px',
+                    fontSize: '11px',
+                    color: 'var(--smriti-ink)',
+                  }}
+                />
+                <Bar dataKey="minutes" radius={[6, 6, 4, 4]} maxBarSize={24}>
+                  {analytics.weeklySeries.map((entry, idx) => (
+                    <Cell
+                      key={`bar-${idx}`}
+                      fill={entry.isToday ? 'var(--smriti-saffron)' : 'var(--smriti-brand)'}
+                    />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
           </div>
-          <div className="mt-1 flex items-baseline gap-1">
-            <span className="text-2xl font-extrabold text-orange-950 tabular-nums">
-              {masteryCounts.tier2}
-            </span>
-            <span className="text-[11px] font-medium text-orange-700">tracks</span>
-          </div>
-          <span className="text-[10px] font-semibold text-orange-800 block mt-0.5">
-            20–49 Plays
-          </span>
-        </div>
-
-        {/* Tier 1: Not Still Learned (< 20) - Red */}
-        <div
-          onClick={() => setActiveFilter('yet_to_learn')}
-          className={`p-3 rounded-2xl border transition-all cursor-pointer shadow-2xs ${
-            activeFilter === 'yet_to_learn'
-              ? 'bg-red-100/90 border-red-400 ring-2 ring-red-500/30'
-              : 'bg-red-50/70 border-red-200/90 hover:bg-red-100/60'
-          }`}
-          role="button"
-          tabIndex={0}
-          aria-label="Filter Not Still Learned tracks"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-red-800">
-              Not Still Learned
-            </span>
-            <span className="size-2 rounded-full bg-red-500" />
-          </div>
-          <div className="mt-1 flex items-baseline gap-1">
-            <span className="text-2xl font-extrabold text-red-950 tabular-nums">
-              {masteryCounts.tier1}
-            </span>
-            <span className="text-[11px] font-medium text-red-700">tracks</span>
-          </div>
-          <span className="text-[10px] font-semibold text-red-800 block mt-0.5">
-            &lt; 20 Plays
-          </span>
         </div>
       </div>
 
-      {/* 3. Interactive Filter Tabs */}
-      <div className="flex items-center gap-1.5 p-1 bg-slate-100/90 border border-slate-200/80 rounded-2xl overflow-x-auto no-scrollbar">
+      {/* 3. 4-Tier Play Count Mastery Cards Grid (Preserved Exact Labels & Ranges) */}
+      <div className="grid grid-cols-2 gap-2.5">
+        <button
+          type="button"
+          onClick={() => setActiveFilter(activeFilter === 'learned' ? 'most_played' : 'learned')}
+          className={`text-left rounded-[22px] border p-3.5 transition-all cursor-pointer active:scale-[0.98] ${
+            activeFilter === 'learned'
+              ? 'bg-[var(--smriti-surface-subtle)] border-emerald-600 ring-1 ring-emerald-600/30'
+              : 'bg-[var(--smriti-surface)] border-[var(--smriti-border)]'
+          }`}
+        >
+          <div className="flex items-center justify-between">
+            <span className="size-2.5 rounded-full bg-emerald-700" />
+            <span className="text-[10px] font-mono font-bold text-emerald-600">&gt; 70 Plays</span>
+          </div>
+          <div className="text-xl font-black text-[var(--smriti-ink)] tabular-nums mt-1.5">
+            {analytics.tier4}
+          </div>
+          <div className="text-xs font-bold text-[var(--smriti-ink)] leading-tight mt-0.5">
+            Learned by Heart
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveFilter(activeFilter === 'in_memory' ? 'most_played' : 'in_memory')}
+          className={`text-left rounded-[22px] border p-3.5 transition-all cursor-pointer active:scale-[0.98] ${
+            activeFilter === 'in_memory'
+              ? 'bg-[var(--smriti-surface-subtle)] border-amber-500 ring-1 ring-amber-500/30'
+              : 'bg-[var(--smriti-surface)] border-[var(--smriti-border)]'
+          }`}
+        >
+          <div className="flex items-center justify-between">
+            <span className="size-2.5 rounded-full bg-amber-500" />
+            <span className="text-[10px] font-mono font-bold text-amber-600">50–70 Plays</span>
+          </div>
+          <div className="text-xl font-black text-[var(--smriti-ink)] tabular-nums mt-1.5">
+            {analytics.tier3}
+          </div>
+          <div className="text-xs font-bold text-[var(--smriti-ink)] leading-tight mt-0.5">
+            In Memory
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveFilter(activeFilter === 'yet_to_learn' ? 'most_played' : 'yet_to_learn')}
+          className={`text-left rounded-[22px] border p-3.5 transition-all cursor-pointer active:scale-[0.98] ${
+            activeFilter === 'yet_to_learn'
+              ? 'bg-[var(--smriti-surface-subtle)] border-orange-500 ring-1 ring-orange-500/30'
+              : 'bg-[var(--smriti-surface)] border-[var(--smriti-border)]'
+          }`}
+        >
+          <div className="flex items-center justify-between">
+            <span className="size-2.5 rounded-full bg-orange-500" />
+            <span className="text-[10px] font-mono font-bold text-orange-600">20–49 Plays</span>
+          </div>
+          <div className="text-xl font-black text-[var(--smriti-ink)] tabular-nums mt-1.5">
+            {analytics.tier2}
+          </div>
+          <div className="text-xs font-bold text-[var(--smriti-ink)] leading-tight mt-0.5">
+            Building Memory
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveFilter(activeFilter === 'yet_to_learn' ? 'most_played' : 'yet_to_learn')}
+          className="text-left rounded-[22px] border border-[var(--smriti-border)] bg-[var(--smriti-surface)] p-3.5 transition-all cursor-pointer active:scale-[0.98]"
+        >
+          <div className="flex items-center justify-between">
+            <span className="size-2.5 rounded-full bg-rose-600" />
+            <span className="text-[10px] font-mono font-bold text-rose-600">&lt; 20 Plays</span>
+          </div>
+          <div className="text-xl font-black text-[var(--smriti-ink)] tabular-nums mt-1.5">
+            {analytics.tier1}
+          </div>
+          <div className="text-xs font-bold text-[var(--smriti-ink)] leading-tight mt-0.5">
+            Not Still Learned
+          </div>
+        </button>
+      </div>
+
+      {/* 4. Subject Mastery Breakdown */}
+      {analytics.subjectBreakdown.length > 0 && (
+        <div className="rounded-[24px] bg-[var(--smriti-surface)] border border-[var(--smriti-border)] p-4 space-y-2.5 shadow-xs">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--smriti-ink-muted)] inline-flex items-center gap-1.5">
+              <TrendingUp size={12} />
+              <span>Subject Retention</span>
+            </span>
+            <span className="text-[10px] font-mono text-[var(--smriti-ink-muted)]">
+              {analytics.subjectBreakdown.length} subjects
+            </span>
+          </div>
+          <div className="space-y-2">
+            {analytics.subjectBreakdown.map((sub) => (
+              <div key={sub.name} className="space-y-1">
+                <div className="flex items-center justify-between text-xs font-semibold">
+                  <span className="text-[var(--smriti-ink)] truncate">{sub.name}</span>
+                  <span className="text-[var(--smriti-ink-muted)] tabular-nums text-[11px]">
+                    {sub.avgStrength}% strength · {sub.totalPlays}× plays
+                  </span>
+                </div>
+                <div className="h-1.5 w-full rounded-full bg-[var(--smriti-surface-subtle)] overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-[var(--smriti-saffron)] transition-all duration-300"
+                    style={{ width: `${Math.max(4, sub.avgStrength)}%` }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 5. Segmented Mastery Filters */}
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
         <button
           type="button"
           onClick={() => setActiveFilter('most_played')}
-          className={`flex-1 min-w-[75px] py-1.5 px-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer text-center ${
+          className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
             activeFilter === 'most_played'
-              ? 'bg-white text-slate-900 shadow-2xs'
-              : 'text-slate-500 hover:text-slate-900'
+              ? 'bg-[var(--smriti-brand)] text-[var(--smriti-brand-ink)] shadow-xs'
+              : 'bg-[var(--smriti-surface)] text-[var(--smriti-ink-muted)] border border-[var(--smriti-border)]'
           }`}
         >
           Most Played
         </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveFilter('needs_revision')}
+          className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+            activeFilter === 'needs_revision'
+              ? 'bg-[var(--smriti-rose)] text-white shadow-xs'
+              : 'bg-[var(--smriti-surface)] text-[var(--smriti-rose)] border border-[var(--smriti-border)]'
+          }`}
+        >
+          <RotateCcw size={12} />
+          <span>Needs Revision</span>
+          {analytics.needsRevisionCount > 0 && (
+            <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono font-black bg-[var(--smriti-rose)]/15">
+              {analytics.needsRevisionCount}
+            </span>
+          )}
+        </button>
+
         <button
           type="button"
           onClick={() => setActiveFilter('yet_to_learn')}
-          className={`flex-1 min-w-[75px] py-1.5 px-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer text-center ${
+          className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
             activeFilter === 'yet_to_learn'
-              ? 'bg-white text-slate-900 shadow-2xs'
-              : 'text-slate-500 hover:text-slate-900'
+              ? 'bg-[var(--smriti-saffron)] text-white shadow-xs'
+              : 'bg-[var(--smriti-surface)] text-[var(--smriti-ink-muted)] border border-[var(--smriti-border)]'
           }`}
         >
           Yet to Learn
         </button>
+
         <button
           type="button"
           onClick={() => setActiveFilter('in_memory')}
-          className={`flex-1 min-w-[75px] py-1.5 px-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer text-center ${
+          className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
             activeFilter === 'in_memory'
-              ? 'bg-white text-slate-900 shadow-2xs'
-              : 'text-slate-500 hover:text-slate-900'
+              ? 'bg-[var(--smriti-gold)] text-white shadow-xs'
+              : 'bg-[var(--smriti-surface)] text-[var(--smriti-ink-muted)] border border-[var(--smriti-border)]'
           }`}
         >
           In Memory
         </button>
+
         <button
           type="button"
           onClick={() => setActiveFilter('learned')}
-          className={`flex-1 min-w-[75px] py-1.5 px-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer text-center ${
+          className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
             activeFilter === 'learned'
-              ? 'bg-white text-slate-900 shadow-2xs'
-              : 'text-slate-500 hover:text-slate-900'
+              ? 'bg-[var(--smriti-emerald)] text-white shadow-xs'
+              : 'bg-[var(--smriti-surface)] text-[var(--smriti-ink-muted)] border border-[var(--smriti-border)]'
           }`}
         >
           Learned
         </button>
-        {masteryCounts.needsRevisionCount > 0 && (
-          <button
-            type="button"
-            onClick={() => setActiveFilter('needs_revision')}
-            className={`flex-1 min-w-[80px] py-1.5 px-2 rounded-xl text-xs font-bold transition-all cursor-pointer text-center ${
-              activeFilter === 'needs_revision'
-                ? 'bg-orange-500 text-white shadow-2xs'
-                : 'text-orange-600 hover:text-orange-900'
-            }`}
-          >
-            Revision
-          </button>
-        )}
       </div>
 
-      {/* 4. Minimalist Track Analytics Rows (With Direct Practice Tap) */}
-      <div className="space-y-2.5">
-        {displayedTracks.length === 0 ? (
-          <div className="bg-white border border-dashed border-slate-200 rounded-3xl p-8 text-center space-y-2 shadow-2xs">
-            <div className="size-10 rounded-2xl bg-slate-100 text-slate-400 mx-auto flex items-center justify-center shadow-2xs">
-              <BookOpen size={18} />
-            </div>
-            <h4 className="text-sm font-bold text-slate-800">No tracks in this category</h4>
-            <p className="text-xs text-slate-500 max-w-xs mx-auto">
-              {activeFilter === 'learned'
-                ? 'Keep listening to your audio notes! Complete 71+ genuine listens to master tracks by heart.'
-                : activeFilter === 'in_memory'
-                ? 'Tracks reach this stage when played between 50 and 70 times.'
-                : activeFilter === 'needs_revision'
-                ? 'All tracks are currently fresh in memory! Excellent consistency.'
-                : 'Upload or record study notes to begin your memorization journey.'}
-            </p>
+      {/* 6. Track Mastery & Play Count Analytics List */}
+      {displayedTracks.length === 0 ? (
+        <div className="bg-[var(--smriti-surface)] border border-[var(--smriti-border)] rounded-[24px] p-8 text-center shadow-xs space-y-2.5">
+          <div className="w-11 h-11 rounded-full bg-[var(--smriti-surface-subtle)] text-[var(--smriti-ink-muted)] mx-auto flex items-center justify-center">
+            <BookOpen size={20} />
           </div>
-        ) : (
-          displayedTracks.map((track, idx) => {
-            const count = track.play_count || 0;
+          <h4 className="text-xs font-bold text-[var(--smriti-ink)]">No tracks in this category</h4>
+          <p className="text-[11px] text-[var(--smriti-ink-muted)] max-w-xs mx-auto leading-relaxed">
+            {activeFilter === 'needs_revision'
+              ? 'Great consistency! None of your notes have faded into critical revision debt right now.'
+              : 'Upload or record study notes to begin your memorization journey'}
+          </p>
+        </div>
+      ) : (
+        <div className="bg-[var(--smriti-surface)] border border-[var(--smriti-border)] rounded-[24px] shadow-xs divide-y divide-[var(--smriti-border)]/60 overflow-hidden">
+          {displayedTracks.map((audio) => {
+            const count = audio.play_count || 0;
             const theme = getPlayCountTheme(count);
-            const mem = calculateMemoryStrength(
-              count,
-              track.last_played_at || track.last_listened_at
-            );
+            const memory = calculateMemoryStrength(count, audio.last_played_at || audio.last_listened_at);
 
             return (
               <div
-                key={track.id}
-                onClick={() => onPlayAudio && onPlayAudio(track)}
-                className="group relative bg-white hover:bg-slate-50/80 border border-slate-200/90 rounded-2xl p-3.5 shadow-2xs hover:shadow-xs transition-all cursor-pointer active:scale-[0.99] space-y-2.5"
-                role="button"
-                tabIndex={0}
-                aria-label={`Play ${track.title} - ${count} plays`}
+                key={audio.id}
+                onClick={() => onPlayAudio?.(audio)}
+                className="p-3.5 flex items-center justify-between gap-3 hover:bg-[var(--smriti-surface-subtle)]/65 transition-colors cursor-pointer group"
               >
-                {/* Top: Rank, Title, Folder, Play Button */}
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                    {/* Rank / Status indicator */}
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <span
-                        className="size-2 rounded-full shrink-0"
-                        style={{ backgroundColor: theme.hex }}
-                      />
-                      <span className="text-xs font-mono font-semibold text-slate-400 tabular-nums">
-                        {(idx + 1).toString().padStart(2, '0')}
-                      </span>
-                    </div>
-
-                    {/* Track Title & Subject */}
-                    <div className="min-w-0 flex-1">
-                      <h3 className="text-[14px] font-bold text-slate-900 group-hover:text-blue-600 transition-colors truncate leading-tight">
-                        {track.title}
-                      </h3>
-                      <div className="flex items-center gap-1.5 mt-0.5 text-xs text-slate-500 truncate">
-                        <span>{track.subject_name || 'General'}</span>
-                        <span className="text-slate-300">•</span>
-                        <span className="tabular-nums">{formatDuration(track.duration_seconds)}</span>
-                        {mem.daysSinceLastPlay > 0 && (
-                          <>
-                            <span className="text-slate-300">•</span>
-                            <span className="text-[10px] text-slate-400">
-                              {mem.daysSinceLastPlay}d ago
-                            </span>
-                          </>
-                        )}
-                      </div>
-                    </div>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-1.5 mb-0.5 flex-wrap">
+                    <span className="text-[10px] font-mono font-bold uppercase text-[var(--smriti-ink-muted)]">
+                      {audio.subject_name || 'Academic'}
+                    </span>
+                    <span className="text-[var(--smriti-border-strong)]">·</span>
+                    <span className="text-[10px] font-mono text-[var(--smriti-ink-muted)]">
+                      {formatDuration(audio.duration_seconds)}
+                    </span>
+                    {memory.daysSinceLastPlay > 0 && (
+                      <>
+                        <span className="text-[var(--smriti-border-strong)]">·</span>
+                        <span
+                          className={`text-[10px] font-semibold ${
+                            memory.status === 'needs_revision'
+                              ? 'text-[var(--smriti-rose)]'
+                              : 'text-[var(--smriti-ink-muted)]'
+                          }`}
+                        >
+                          {memory.daysSinceLastPlay}d ago · {memory.score}% mem
+                        </span>
+                      </>
+                    )}
                   </div>
 
-                  {/* Right: Color-Coded Play Count Badge + Practice Button */}
-                  <div className="flex items-center gap-2 shrink-0">
-                    <div className="text-right">
-                      <span
-                        className="text-sm font-extrabold tabular-nums block leading-none"
-                        style={{ color: theme.hex }}
-                      >
-                        {formatPlayCountBadge(count)}
-                      </span>
-                      <span
-                        className={`inline-block mt-0.5 px-1.5 py-0.2 rounded-md text-[9.5px] font-bold border ${theme.badgeClass}`}
-                      >
-                        {theme.label}
-                      </span>
-                    </div>
+                  <h4 className="text-xs font-bold text-[var(--smriti-ink)] truncate group-hover:text-[var(--smriti-saffron)] transition-colors">
+                    {audio.title}
+                  </h4>
 
-                    <button
-                      type="button"
-                      className="size-8 rounded-full bg-slate-900 text-white flex items-center justify-center shadow-2xs group-hover:scale-105 active:scale-90 transition-all shrink-0 cursor-pointer"
-                      title={`Practice ${track.title}`}
-                      aria-label={`Practice ${track.title}`}
-                    >
-                      <Play size={12} fill="currentColor" className="translate-x-0.5" />
-                    </button>
+                  <div className="mt-1.5 flex items-center gap-2">
+                    <div className="flex-1 h-1.5 rounded-full bg-[var(--smriti-surface-subtle)] overflow-hidden">
+                      <div
+                        className="h-full rounded-full transition-all duration-300"
+                        style={{
+                          width: `${Math.max(4, theme.progressPercent)}%`,
+                          backgroundColor: theme.hex,
+                        }}
+                      />
+                    </div>
+                    <span className="text-[9.5px] font-bold text-[var(--smriti-ink-muted)] shrink-0">
+                      {theme.label}
+                    </span>
                   </div>
                 </div>
 
-                {/* Bottom: Subtle Horizontal Mastery Progress Bar + Vedic Stage Tag */}
-                <div className="space-y-1">
-                  <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
-                    <div
-                      className="h-full rounded-full transition-all duration-300"
-                      style={{
-                        width: `${mem.score}%`,
-                        backgroundColor:
-                          mem.status === 'needs_revision'
-                            ? '#ea580c'
-                            : mem.status === 'mastered'
-                            ? '#166534'
-                            : theme.hex
-                      }}
-                    />
-                  </div>
-
-                  <div className="flex items-center justify-between text-[10px] text-slate-400 font-medium pt-0.5">
-                    <span className="text-amber-700/80 font-medium">
-                      {mem.stageName}
-                    </span>
-                    <span className="tabular-nums font-mono text-[10px]">
-                      {mem.score}% strength
-                    </span>
-                  </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span
+                    className={`font-mono text-xs font-bold px-2 py-0.5 rounded-lg border ${theme.badgeClass}`}
+                  >
+                    {formatPlayCountBadge(count)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onPlayAudio?.(audio);
+                    }}
+                    className="size-8 rounded-full bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)] group-hover:bg-[var(--smriti-brand)] group-hover:text-[var(--smriti-brand-ink)] text-[var(--smriti-ink)] flex items-center justify-center transition-all cursor-pointer"
+                    aria-label={`Play ${audio.title}`}
+                  >
+                    <Play size={12} fill="currentColor" className="translate-x-0.5" />
+                  </button>
                 </div>
               </div>
             );
-          })
-        )}
-      </div>
+          })}
+        </div>
+      )}
+
+      {/* Policy-Safe Footer Ad Slot */}
+      <AdSlot placement="progress_footer" className="mt-2" />
     </div>
   );
 };

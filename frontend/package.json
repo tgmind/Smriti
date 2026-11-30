@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "test": "vitest run",
+    "test": "vitest run --exclude \"e2e/**\"",
+    "test:e2e": "vitest run --config vitest.e2e.config.ts",
     "preview": "vite preview"
   },
   "dependencies": {

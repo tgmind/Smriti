@@ -124,6 +124,33 @@ export interface StorageOverview {
   metadataDbBytes: number;
   pendingSyncCount: number;
   googleDriveUsedBytes?: number;
+  availableDeviceBytes?: number;
+  totalDeviceBytes?: number;
+  isLowEndDevice?: boolean;
+  recommendedCacheLimitMb?: number;
+}
+
+export type AudioEqPreset = 'balanced' | 'voice_clarity' | 'lecture_boost' | 'warm_bass';
+export type NoiseReductionLevel = 'studio' | 'balanced' | 'light' | 'off';
+
+export interface AudioEffectsSettings {
+  eqPreset: AudioEqPreset;
+  skipSilence: boolean;
+  loudnessBoost: boolean;
+  noiseReductionLevel: NoiseReductionLevel;
+  normalizeOnSave: boolean;
+}
+
+export interface MobileDataUsageSnapshot {
+  cellularRxBytes: number;
+  cellularTxBytes: number;
+  wifiRxBytes: number;
+  wifiTxBytes: number;
+  cacheSavedBytes: number;
+  cycleStartedAt: string;
+  isMetered: boolean;
+  networkType: 'wifi' | 'cellular' | 'offline' | 'unknown';
+  nativeSupported: boolean;
 }
 
 export interface UserSettings {
@@ -134,6 +161,8 @@ export interface UserSettings {
   cache_limit_mb: number;
   theme_mode: 'system' | 'light' | 'dark';
   offline_sync_wifi_only: boolean;
+  show_mobile_data_meter?: boolean;
+  audio_effects?: AudioEffectsSettings;
 }
 
 export interface UploadProgressState {

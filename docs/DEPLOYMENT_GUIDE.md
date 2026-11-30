@@ -2,109 +2,74 @@
 
 **Target:** Zero-Cost Production Deployment  
 **Hosting Platforms:** Cloudflare Pages Free, Supabase Free, GitHub Free  
+**Updated:** 2026-11-30  
 
 ---
 
-## 1. Automated GitHub Actions CI/CD for Cloudflare Pages
+## 1. Automated GitHub Actions CI/CD
 
-Whenever code is pushed to the `master` or `main` branch, GitHub Actions can automatically build and deploy the frontend to Cloudflare Pages.
+### 1.1 Web Frontend Deployment (`.github/workflows/deploy-cloudflare.yml`)
+- **Triggers:** Push to `master`/`main` (when `frontend/**` or `.github/workflows/**` changes), pull requests to `master`/`main`, or `workflow_dispatch`.
+- **Pipeline Steps:**
+  1. Setup Node.js `22` with npm cache (`frontend/package.json`).
+  2. `cd frontend && npm ci`.
+  3. `cd frontend && npm test` (Vitest suite — currently 49 files / 268 tests).
+  4. `cd frontend && npm run build` (`tsc -b && vite build`).
+  5. Deploy `frontend/dist` to Cloudflare Pages (`project-name=smriti`) when `CLOUDFLARE_API_TOKEN` is set on `push` to `main`/`master`.
+- **Required GitHub Secrets:** `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_GOOGLE_CLIENT_ID`.
 
-### `.github/workflows/deploy-cloudflare.yml`
-```yaml
-name: Deploy SMRITI to Cloudflare Pages
+### 1.2 Supabase Free-Tier Keepalive (`.github/workflows/keepalive.yml`)
+- **Schedule:** `0 6 */2 * *` (every 2 days at 06:00 UTC) + `workflow_dispatch`.
+- **Checks Performed:**
+  1. `GET /rest/v1/subjects?select=id&limit=1` (fails loudly on `curl` exit 6 NXDOMAIN or HTTP `540` paused project).
+  2. `POST /rest/v1/rpc/check_user_status` (`404` tolerated as warning; non-`200` fails). *(Planned in Upgrade Phase 1: switch to dedicated `rpc_health_ping()` after revoking `anon` access to `check_user_status`.)*
+  3. `GET /auth/v1/health`.
 
-on:
-  push:
-    branches: [ master, main ]
-    paths:
-      - 'frontend/**'
-      - '.github/workflows/deploy-cloudflare.yml'
-
-jobs:
-  deploy:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: 'npm'
-          cache-dependency-path: frontend/package.json
-
-      - name: Install Dependencies
-        run: cd frontend && npm ci
-
-      - name: Build Production Frontend
-        run: cd frontend && npm run build
-        env:
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
-          VITE_GOOGLE_CLIENT_ID: ${{ secrets.VITE_GOOGLE_CLIENT_ID }}
-
-      - name: Deploy to Cloudflare Pages
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy frontend/dist --project-name=smriti
-```
+### 1.3 Cross-Repository Android Release (`.github/workflows/release.yml`)
+- **Triggers:** Tag push `v*` or `workflow_dispatch`.
+- **Distribution Topology:**
+  - **Private Core (`tgmind/Smriti`):** Source code, tests, CI/CD.
+  - **Public Releases Mirror (`tgmind/Smriti-Releases`):** Binary APKs + `checksums.sha256` via `softprops/action-gh-release@v2` (`RELEASES_PAT`).
+- **Known CI Gaps to Fix (Upgrade Phase 5):**
+  1. **Asset Sync:** Currently `release.yml` runs `npm run build` in `frontend/` and then `./gradlew assembleDebug assembleRelease` in `android/` **without copying `frontend/dist` into `android/app/src/main/assets/dist/`**. Until automated in Gradle/`release.yml`, always copy `frontend/dist/*` into `android/app/src/main/assets/dist/` before building an APK:
+     ```bash
+     cd frontend && npm run build
+     rm -rf ../android/app/src/main/assets/dist/*
+     cp -r dist/* ../android/app/src/main/assets/dist/
+     ```
+  2. **Release APK Signing:** `release.yml` currently publishes `app-release-unsigned.apk`, which Android devices cannot install directly. Configure `ANDROID_KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, and `KEY_PASSWORD` secrets and sign during CI.
 
 ---
 
 ## 2. Supabase Migration Deployment
 
-1. Navigate to your Supabase Project dashboard.
-2. In the left navigation, click on **SQL Editor**.
-3. Copy the contents of `supabase/migrations/20261111000001_initial_smriti_schema.sql`.
-4. Click **Run**.
-5. All 15 relational tables, performance indexes, and atomic RPC functions are now active.
+Apply all migrations in `supabase/migrations/` in chronological order via Supabase CLI (`supabase db push`) or SQL Editor:
+1. [`20261111000001_initial_smriti_schema.sql`](file:///home/thoughtful/Documents/antigravity/brave-mendeleev/supabase/migrations/20261111000001_initial_smriti_schema.sql) — 15 tables, RLS policies, `record_playback_event_atomic`, `handle_new_user` trigger.
+2. [`20261118000001_track_play_counts.sql`](file:///home/thoughtful/Documents/antigravity/brave-mendeleev/supabase/migrations/20261118000001_track_play_counts.sql) — `audio_items.play_count`, `last_played_at`, `increment_audio_play_count` RPC.
+3. [`20261119000001_add_user_blocking_and_roles.sql`](file:///home/thoughtful/Documents/antigravity/brave-mendeleev/supabase/migrations/20261119000001_add_user_blocking_and_roles.sql) — `profiles` governance columns (`is_blocked`, `blocked_reason`, `role`, `last_seen_at`), `register_or_sync_student`, `check_user_status`.
 
 ---
 
-## 3. Android Release Build & Signing Guide
+## 3. Android Local Build & Signing Guide
 
-### Step 1: Generate Release Keystore (Run Once)
-```bash
-keytool -genkey -v -keystore smriti-release-key.jks \
-  -keyalg RSA -keysize 2048 -validity 10000 \
-  -alias smriti -storepass "YourSecurePass123!" -keypass "YourSecurePass123!" \
-  -dname "CN=Smriti, OU=Education, O=Smriti, L=Global, S=Global, C=IN"
-```
+- **Toolchain:** JDK 21 (compiling Java 17 bytecode), Android Gradle Plugin `8.13.0`, Kotlin `2.0.21`, `compileSdk = 36`, `targetSdk = 36`, `minSdk = 24`.
+- **Debug APK:**
+  ```bash
+  cd android
+  ./gradlew assembleDebug
+  # Output: android/app/build/outputs/apk/debug/app-debug.apk
+  ```
+- **Release Signing:**
+  ```bash
+  keytool -genkey -v -keystore smriti-release-key.jks \
+    -keyalg RSA -keysize 2048 -validity 10000 \
+    -alias smriti -storepass "<PASS>" -keypass "<PASS>" \
+    -dname "CN=Smriti, OU=Education, O=Smriti, L=Global, S=Global, C=IN"
 
-### Step 2: Build Release APK
-```bash
-cd android
-./gradlew assembleRelease
-```
-
-### Step 3: Sign Release APK with `apksigner`
-```bash
-$ANDROID_HOME/build-tools/34.0.0/apksigner sign \
-  --ks smriti-release-key.jks \
-  --ks-pass pass:"YourSecurePass123!" \
-  --out app-release-signed.apk \
-  app/build/outputs/apk/release/app-release-unsigned.apk
-```
-
-### Step 4: Verify APK Signature
-```bash
-$ANDROID_HOME/build-tools/34.0.0/apksigner verify app-release-signed.apk
-```
-
----
-
-## 4. Two-Repository Closed-Source Architecture (Cross-Repo Releases)
-
-SMRITI utilizes an automated two-repository distribution topology:
-1. **Private Core (`tgmind/Smriti`)**: Contains all source code, tests, and CI/CD pipelines.
-2. **Public Releases Mirror (`tgmind/Smriti-Releases`)**: Contains exclusively binary assets (APKs), release notes, and SHA-256 checksums.
-
-### Automated Cross-Repo Publishing
-The `.github/workflows/release.yml` workflow triggers automatically on version tag pushes (`v*`):
-- Builds production web assets and native Android binaries (`app-debug.apk` and `app-release-unsigned.apk`).
-- Generates `checksums.sha256`.
-- Publishes the release and assets directly to `tgmind/Smriti-Releases` using `softprops/action-gh-release@v2` powered by the `RELEASES_PAT` secret.
-- **Single-Record Workflow**: Developers only ever tag the private repository (`git tag v1.x.x && git push origin v1.x.x`). The public repository is updated automatically with zero manual steps.
+  cd android && ./gradlew assembleRelease
+  $ANDROID_HOME/build-tools/35.0.0/apksigner sign \
+    --ks smriti-release-key.jks \
+    --out app-release-signed.apk \
+    app/build/outputs/apk/release/app-release-unsigned.apk
+  $ANDROID_HOME/build-tools/35.0.0/apksigner verify app-release-signed.apk
+  ```

@@ -380,8 +380,8 @@ describe('LibraryTab Apple Music Redesign', () => {
       />
     );
 
-    // Active track renders equalizer animation bars and colored accent
-    expect(html).toContain('bg-slate-900/[0.04]');
+    // Active track renders equalizer animation bars and One UI dark/light compatible accent surface
+    expect(html).toContain('bg-[var(--smriti-surface-subtle)]');
     expect(html).toContain('aria-label="Playing"');
     expect(html).toContain('animate-eq-1');
     expect(html).toContain('aria-label="Pause Gauss Law &amp; Electric Flux"');
@@ -572,5 +572,24 @@ describe('LibraryTab Apple Music Redesign', () => {
     expect(html).toContain('Recent');
     expect(html).toContain('Length');
     expect(html).toContain('A–Z');
+  });
+
+  it('renders Subject Folders with the luminous pinkish container and crisp white inner cards', () => {
+    const html = renderToString(
+      <LibraryTab
+        audioItems={mockAudioItems}
+        subjects={mockSubjects}
+        onPlayAudio={vi.fn()}
+        onToggleFavorite={vi.fn()}
+        onToggleOffline={vi.fn()}
+        onGoToRecord={vi.fn()}
+      />
+    );
+
+    expect(html).toContain('smriti-folders-panel');
+    expect(html).toContain('--smriti-folders-heading');
+    expect(html).toContain('--smriti-folders-count');
+    expect(html).toContain('--smriti-folders-icon-bg');
+    expect(html).toContain('bg-[var(--smriti-surface)]');
   });
 });

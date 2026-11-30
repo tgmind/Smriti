@@ -8,6 +8,9 @@ interface AudioDao {
     @Query("SELECT * FROM cached_audio_items ORDER BY lastListenedAt DESC")
     fun getAllCachedAudio(): Flow<List<CachedAudioEntity>>
 
+    @Query("SELECT * FROM cached_audio_items ORDER BY lastListenedAt DESC")
+    suspend fun getAllCachedAudioSnapshot(): List<CachedAudioEntity>
+
     @Query("SELECT * FROM cached_audio_items WHERE id = :audioId LIMIT 1")
     suspend fun getAudioById(audioId: String): CachedAudioEntity?
 

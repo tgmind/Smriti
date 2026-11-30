@@ -2,59 +2,123 @@
 
 @theme {
   --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-serif: 'Newsreader', Georgia, serif;
   --font-mono: 'JetBrains Mono', monospace;
 
-  /* SMRITI Clean Light Palette (shadcn/ui & daisyUI inspired) */
-  --color-canvas: #f8fafc;
-  --color-card-bg: #ffffff;
-  --color-card-subtle: #f8fafc;
-  --color-border-subtle: #e2e8f0;
-  --color-border-active: #cbd5e1;
+  /* Elevated Warm Vedic Parchment Palette */
+  --color-canvas: var(--smriti-canvas);
+  --color-card-bg: var(--smriti-surface);
+  --color-card-subtle: var(--smriti-surface-subtle);
+  --color-border-subtle: var(--smriti-border);
+  --color-border-active: var(--smriti-border-strong);
 
-  --color-primary-950: #09090b;
-  --color-primary-900: #0f172a;
-  --color-primary-800: #1e293b;
-  --color-primary-600: #475569;
-  --color-primary-500: #64748b;
-  --color-primary-400: #94a3b8;
+  --color-primary-950: #1C1613;
+  --color-primary-900: #241F3B;
+  --color-primary-800: #302A4E;
+  --color-primary-600: #6B5E55;
+  --color-primary-500: #85776D;
+  --color-primary-400: #AEA398;
 
-  --color-amber-gold: #f59e0b;
-  --color-amber-deep: #d97706;
-  --color-amber-light: #fef3c7;
-  --color-amber-pill: #fffbeb;
+  --color-amber-gold: #B5891E;
+  --color-amber-deep: #D96B43;
+  --color-amber-light: #F4ECE0;
+  --color-amber-pill: #FDF9F2;
 
-  --color-emerald-deep: #059669;
-  --color-emerald-pill: #ecfdf5;
+  --color-emerald-deep: #1B6E4A;
+  --color-emerald-pill: #ECFDF5;
 
-  --color-rose-deep: #e11d48;
-  --color-rose-pill: #fff1f2;
+  --color-rose-deep: #C83232;
+  --color-rose-pill: #FEF2F2;
 
-  --color-sky-deep: #0284c7;
-  --color-sky-pill: #f0f9ff;
+  --color-sky-deep: #241F3B;
+  --color-sky-pill: #F4ECE0;
 
   /* Chart tokens */
-  --chart-1: #2563eb;
-  --chart-2: #f59e0b;
-  --chart-3: #ef4444;
-  --chart-4: #10b981;
-  --chart-5: #94a3b8;
+  --chart-1: #241F3B;
+  --chart-2: #D96B43;
+  --chart-3: #B5891E;
+  --chart-4: #1B6E4A;
+  --chart-5: #AEA398;
 }
 
 :root {
-  --chart-1: #2563eb;
-  --chart-2: #f59e0b;
-  --chart-3: #ef4444;
-  --chart-4: #10b981;
-  --chart-5: #94a3b8;
+  --smriti-canvas: #FFFFFF;
+  --smriti-surface: #FFFFFF;
+  --smriti-surface-subtle: #F4F6FA;
+  --smriti-surface-tint: #F8FAFC;
+  --smriti-border: #E5E9F2;
+  --smriti-border-strong: #CBD5E1;
+  --smriti-ink: #111827;
+  --smriti-ink-muted: #64748B;
+  --smriti-brand: #241F3B;
+  --smriti-brand-ink: #FFFFFF;
+  --smriti-saffron: #D96B43;
+  --smriti-gold: #B5891E;
+  --smriti-emerald: #1B6E4A;
+  --smriti-rose: #E11D48;
+  --smriti-scrim: rgba(15, 23, 42, 0.45);
+  --ease-smriti: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Pinkish Subject Folders Aesthetic Tokens */
+  --smriti-folders-bg: linear-gradient(135deg, #FFF1F5 0%, #FFE4EE 52%, #FCE7F3 100%);
+  --smriti-folders-border: rgba(244, 114, 182, 0.36);
+  --smriti-folders-shadow: 0 12px 28px -10px rgba(225, 29, 72, 0.14), 0 2px 6px rgba(225, 29, 72, 0.05);
+  --smriti-folders-heading: #881337;
+  --smriti-folders-count: #BE185D;
+  --smriti-folders-card-border: rgba(244, 114, 182, 0.28);
+  --smriti-folders-icon-bg: #FFF1F5;
+  --smriti-folders-icon-ink: #BE185D;
+  --smriti-folders-pill-bg: rgba(255, 255, 255, 0.94);
+  --smriti-folders-pill-ink: #9F1239;
+
+  --chart-1: #241F3B;
+  --chart-2: #D96B43;
+  --chart-3: #B5891E;
+  --chart-4: #1B6E4A;
+  --chart-5: #94A3B8;
 }
 
-/* Base Light Theme Setup */
+html.theme-dark-sanctum {
+  --smriti-canvas: #121016;
+  --smriti-surface: #1A1722;
+  --smriti-surface-subtle: #231F2E;
+  --smriti-surface-tint: #1F1B29;
+  --smriti-border: #2E283B;
+  --smriti-border-strong: #3F3750;
+  --smriti-ink: #FAF5EE;
+  --smriti-ink-muted: #AEA398;
+  --smriti-brand: #EFE5D7;
+  --smriti-brand-ink: #121016;
+  --smriti-saffron: #E5855E;
+  --smriti-gold: #EAB308;
+  --smriti-emerald: #34D399;
+  --smriti-rose: #FB7185;
+  --smriti-scrim: rgba(10, 8, 14, 0.68);
+
+  --smriti-folders-bg: linear-gradient(135deg, #281521 0%, #221422 55%, #1E1524 100%);
+  --smriti-folders-border: rgba(244, 114, 182, 0.28);
+  --smriti-folders-shadow: 0 12px 28px -10px rgba(0, 0, 0, 0.45);
+  --smriti-folders-heading: #FECDD3;
+  --smriti-folders-count: #FB7185;
+  --smriti-folders-card-border: rgba(244, 114, 182, 0.22);
+  --smriti-folders-icon-bg: rgba(244, 63, 94, 0.14);
+  --smriti-folders-icon-ink: #FDA4AF;
+  --smriti-folders-pill-bg: rgba(35, 24, 34, 0.92);
+  --smriti-folders-pill-ink: #FDA4AF;
+}
+
+/* Base Theme Setup */
 html, body {
-  background-color: #f8fafc;
-  color: #0f172a;
+  background-color: var(--smriti-canvas);
+  color: var(--smriti-ink);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  transition: background-color 220ms var(--ease-smriti), color 220ms var(--ease-smriti);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
 
 /* Sleek minimalist scrollbar */
@@ -68,12 +132,12 @@ html, body {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: var(--smriti-border-strong);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: var(--smriti-ink-muted);
 }
 
 /* Touch-optimized active states */
@@ -91,104 +155,81 @@ button, a, input, select {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-/* Smooth micro-animations */
+/* Solid Matte Card & Dock Surfaces (Zero Glassmorphism) */
+.smriti-surface {
+  background-color: var(--smriti-surface);
+  border: 1px solid var(--smriti-border);
+  color: var(--smriti-ink);
+}
+
+.smriti-dock {
+  background-color: var(--smriti-surface);
+  border: 1px solid var(--smriti-border);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08), 0 1px 4px rgba(15, 23, 42, 0.04);
+}
+
+.smriti-folders-panel {
+  background: var(--smriti-folders-bg);
+  border: 1px solid var(--smriti-folders-border);
+  box-shadow: var(--smriti-folders-shadow);
+}
+
+.smriti-scrim {
+  background-color: var(--smriti-scrim);
+}
+
+/* Smooth crafted micro-animations */
 .transition-micro {
-  transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: all 0.2s var(--ease-smriti);
 }
 
 @keyframes fadeIn {
   from {
     opacity: 0;
+    transform: translateY(2px);
   }
   to {
     opacity: 1;
+    transform: translateY(0);
   }
 }
 
 .animate-in {
-  animation: fadeIn 0.18s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: fadeIn 0.2s var(--ease-smriti) forwards;
 }
 
-/* Organic Ambient Wave & Disc Animations */
-@keyframes waveFlowSlow {
-  0% {
-    transform: translateX(0) scaleY(1);
-  }
-  50% {
-    transform: translateX(-15%) scaleY(1.08);
-  }
-  100% {
-    transform: translateX(-30%) scaleY(1);
-  }
-}
-
-@keyframes waveFlowFast {
-  0% {
-    transform: translateX(0) scaleY(1);
-  }
-  50% {
-    transform: translateX(-20%) scaleY(0.94);
-  }
-  100% {
-    transform: translateX(-40%) scaleY(1);
-  }
-}
-
-.animate-wave-slow {
-  animation: waveFlowSlow 12s ease-in-out infinite alternate;
-}
-
-.animate-wave-fast {
-  animation: waveFlowFast 8s ease-in-out infinite alternate;
-}
-
-@keyframes gentleDiscPulse {
-  0%, 100% {
-    transform: scale(1);
-    box-shadow: 0 16px 40px -10px rgba(14, 165, 233, 0.22);
-  }
-  50% {
-    transform: scale(1.025);
-    box-shadow: 0 20px 50px -10px rgba(14, 165, 233, 0.35);
-  }
-}
-
-.animate-disc-pulse {
-  animation: gentleDiscPulse 3.5s ease-in-out infinite;
-}
-
-/* Telegram Player Animated Soundwave Equalizers */
+/* Live OrganicSoundwave Equalizer Bars during Playback */
 @keyframes eqBounce1 {
-  0%, 100% { height: 3px; }
-  50% { height: 13px; }
+  0%, 100% { height: 4px; }
+  50% { height: 14px; }
 }
 @keyframes eqBounce2 {
-  0%, 100% { height: 12px; }
+  0%, 100% { height: 13px; }
   50% { height: 4px; }
 }
 @keyframes eqBounce3 {
   0%, 100% { height: 6px; }
-  50% { height: 14px; }
+  50% { height: 15px; }
 }
 @keyframes eqBounce4 {
-  0%, 100% { height: 10px; }
-  50% { height: 3px; }
+  0%, 100% { height: 11px; }
+  50% { height: 4px; }
 }
 
 .animate-eq-1 {
-  animation: eqBounce1 0.7s ease-in-out infinite;
+  animation: eqBounce1 0.72s ease-in-out infinite;
 }
 .animate-eq-2 {
-  animation: eqBounce2 0.6s ease-in-out infinite 0.12s;
+  animation: eqBounce2 0.62s ease-in-out infinite 0.12s;
 }
 .animate-eq-3 {
-  animation: eqBounce3 0.8s ease-in-out infinite 0.24s;
+  animation: eqBounce3 0.82s ease-in-out infinite 0.24s;
 }
 .animate-eq-4 {
   animation: eqBounce4 0.68s ease-in-out infinite 0.36s;
 }
 
-/* Line-Art Animation & Visualizer Effects */
+/* Meditative Sacred Mandala Rotation (Active Focus / Sanctuary) */
 @keyframes spinSlow {
   from {
     transform: rotate(0deg);
@@ -199,63 +240,10 @@ button, a, input, select {
 }
 
 .animate-spin-slow {
-  animation: spinSlow 18s linear infinite;
+  animation: spinSlow 28s linear infinite;
 }
 
-@keyframes floatBubble1 {
-  0% {
-    transform: translateY(6px);
-    opacity: 0.2;
-  }
-  50% {
-    opacity: 0.9;
-  }
-  100% {
-    transform: translateY(-8px);
-    opacity: 0;
-  }
-}
-
-@keyframes floatBubble2 {
-  0% {
-    transform: translateY(8px);
-    opacity: 0.15;
-  }
-  50% {
-    opacity: 0.85;
-  }
-  100% {
-    transform: translateY(-9px);
-    opacity: 0;
-  }
-}
-
-@keyframes floatBubble3 {
-  0% {
-    transform: translateY(5px);
-    opacity: 0.2;
-  }
-  50% {
-    opacity: 0.9;
-  }
-  100% {
-    transform: translateY(-7px);
-    opacity: 0;
-  }
-}
-
-.animate-float-up-1 {
-  animation: floatBubble1 2.8s ease-in-out infinite;
-}
-
-.animate-float-up-2 {
-  animation: floatBubble2 3.4s ease-in-out infinite 0.6s;
-}
-
-.animate-float-up-3 {
-  animation: floatBubble3 2.5s ease-in-out infinite 1.2s;
-}
-
+/* Subtle Warm Shimmer for Skeletons & Verified Play Count Milestone Sweep */
 @keyframes shimmer {
   0% {
     transform: translateX(-100%);
@@ -266,60 +254,26 @@ button, a, input, select {
 }
 
 .animate-shimmer {
-  animation: shimmer 1.8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  animation: shimmer 1.8s var(--ease-smriti) infinite;
 }
 
-/* Premium Light Theme Glassmorphism & Vinyl Styling */
-.glass-dock {
-  background: rgba(255, 255, 255, 0.88);
-  backdrop-filter: blur(24px) saturate(180%);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
-  border: 1px solid rgba(226, 232, 240, 0.85);
-  box-shadow: 0 12px 36px -4px rgba(15, 23, 42, 0.08), 0 4px 12px -2px rgba(15, 23, 42, 0.03);
-}
-
-.glass-card {
-  background: rgba(255, 255, 255, 0.92);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(226, 232, 240, 0.85);
-}
-
-.vinyl-grooves {
-  background: radial-gradient(
-    circle at center,
-    #ffffff 0%,
-    #f8fafc 18%,
-    #e2e8f0 22%,
-    #f1f5f9 26%,
-    #cbd5e1 32%,
-    #f8fafc 38%,
-    #e2e8f0 46%,
-    #f1f5f9 54%,
-    #cbd5e1 62%,
-    #f8fafc 72%,
-    #e2e8f0 82%,
-    #cbd5e1 92%,
-    #94a3b8 100%
-  );
-}
-
-@keyframes vinylSpin {
-  from {
-    transform: rotate(0deg);
+@keyframes playCountMilestoneSweep {
+  0% {
+    box-shadow: 0 0 0 0 rgba(217, 107, 67, 0.38);
+    transform: scale(1);
   }
-  to {
-    transform: rotate(360deg);
+  45% {
+    box-shadow: 0 0 0 8px rgba(217, 107, 67, 0);
+    transform: scale(1.03);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(217, 107, 67, 0);
+    transform: scale(1);
   }
 }
 
-.animate-vinyl-spin {
-  animation: vinylSpin 14s linear infinite;
-}
-
-.animate-vinyl-spin-paused {
-  animation: vinylSpin 14s linear infinite;
-  animation-play-state: paused;
+.animate-playcount-celebrate {
+  animation: playCountMilestoneSweep 0.65s var(--ease-smriti);
 }
 
 /* shadcn / Tailwind scroll-fade scroll edge utility */
@@ -364,7 +318,3 @@ button, a, input, select {
 .scroll-fade-6 {
   --scroll-fade-size: 1.5rem;
 }
-
-
-
-

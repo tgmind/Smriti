@@ -39,7 +39,7 @@ describe('FullScreenPlayer Dark Aesthetic & Tactile Haptic Architecture', () => 
     vi.restoreAllMocks();
   });
 
-  it('renders pitch black background and pure white hero controls matching reference image', () => {
+  it('renders Warm Vedic Parchment player, hero Play Count instrument, and solid tactile controls', () => {
     const html = renderToString(
       <FullScreenPlayer
         playbackState={mockPlaybackState}
@@ -56,20 +56,23 @@ describe('FullScreenPlayer Dark Aesthetic & Tactile Haptic Architecture', () => 
       />
     );
 
-    // 1. Aesthetic background
-    expect(html).toContain('bg-[#f8fafc]');
+    // 1. Solid Warm Parchment / Dark Sanctum surface token (Zero glassmorphism)
+    expect(html).toContain('bg-[var(--smriti-canvas)]');
+    expect(html).not.toContain('backdrop-blur');
 
-    // 2. Audio Title & Subtitle
+    // 2. Audio Title, Metadata & Hero Play Count Telemetry
     expect(html).toContain('Teri ummeed');
     expect(html).toContain('Chemistry');
     expect(html).toContain('1.25');
+    expect(html).toContain('data-testid="play-count-hero"');
 
-    // 3. Heart icon for favorites matching reference image
+    // 3. Dedicated Cover-Space Ad Container (`player_cover`)
+    expect(html).toContain('data-ad-placement="player_cover"');
+
+    // 4. Heart icon & solid Midnight Indigo Play/Pause control
     expect(html).toContain('lucide-heart');
     expect(html).toContain('aria-label="Add favorite"');
-
-    // 4. White hero Play/Pause circular button
-    expect(html).toContain('bg-white text-black');
+    expect(html).toContain('bg-[var(--smriti-brand)]');
     expect(html).toContain('lucide-pause');
 
     // 5. Skip Back & Skip Forward buttons
@@ -80,10 +83,9 @@ describe('FullScreenPlayer Dark Aesthetic & Tactile Haptic Architecture', () => 
     expect(html).toContain('lucide-shuffle');
     expect(html).toContain('lucide-repeat');
 
-    // 7. Slender seekbar & timestamps (0:08 and -0:03)
+    // 7. Precision seekbar & timestamps (0:08 and -0:03)
     expect(html).toContain('0:08');
     expect(html).toContain('-0:03');
-    expect(html).toContain('bg-white');
 
     // 8. Study pills
     expect(html).toContain('Speed');
@@ -105,7 +107,7 @@ describe('FullScreenPlayer Dark Aesthetic & Tactile Haptic Architecture', () => 
     expect(hapticSpy).toHaveBeenCalledWith('light');
   });
 
-  it('renders wavy design animation for playing music in modern slaty grey gradient', () => {
+  it('renders Sacred Mandala & Play Count Sanctuary inside the 300x250 player_cover slot when ads are not yet linked', () => {
     const html = renderToString(
       <FullScreenPlayer
         playbackState={mockPlaybackState}
@@ -122,13 +124,10 @@ describe('FullScreenPlayer Dark Aesthetic & Tactile Haptic Architecture', () => 
       />
     );
 
-    // Verify wavy design animation paths and gradients
-    expect(html).toContain('slatyWaveFront');
-    expect(html).toContain('slatyWaveMid');
-    expect(html).toContain('slatyWaveBack');
-    expect(html).toContain('animate-wave-slow');
-    expect(html).toContain('animate-wave-fast');
-    expect(html).toContain('animate-disc-pulse');
+    expect(html).toContain('data-ad-placement="player_cover"');
+    expect(html).toContain('300×250 Ready');
+    expect(html).toContain('animate-spin-slow');
+    expect(html).not.toContain('animate-disc-pulse');
   });
 
   it('renders playlists and queue in the empty area in a black-white-modern slaty grey colour theme', () => {

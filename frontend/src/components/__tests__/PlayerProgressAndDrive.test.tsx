@@ -94,7 +94,8 @@ describe('Player Reliability, Progress & Google Drive Integration', () => {
     expect(html).toContain('0:08'); // 11 - 3 = 8s remaining
     expect(html).toContain('First Audio');
     expect(html).toContain('Study Mode');
-    expect(html).toContain('waveGradFront');
+    expect(html).toContain('data-ad-placement="player_cover"');
+    expect(html).toContain('data-testid="play-count-hero"');
   });
 
   it('googleDriveService.downloadAudio requests file with authorization header', async () => {

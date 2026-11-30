@@ -40,12 +40,12 @@ export const BackgroundSyncBanner: React.FC<BackgroundSyncBannerProps> = ({
       aria-live="polite"
     >
       <div
-        className={`pointer-events-auto bg-white/95 backdrop-blur-xl border rounded-2xl p-3 shadow-lg shadow-slate-900/8 transition-all duration-300 ${
+        className={`pointer-events-auto bg-[var(--smriti-surface)] text-[var(--smriti-ink)] border rounded-2xl p-3 shadow-md transition-micro ${
           isCompleted
-            ? 'border-emerald-200/90 shadow-emerald-900/5'
+            ? 'border-emerald-300'
             : isError
-            ? 'border-rose-200/90 shadow-rose-900/5'
-            : 'border-slate-200/90'
+            ? 'border-rose-300'
+            : 'border-[var(--smriti-border)]'
         }`}
       >
         <div className="flex items-start justify-between gap-2.5">
@@ -66,12 +66,10 @@ export const BackgroundSyncBanner: React.FC<BackgroundSyncBannerProps> = ({
                 <CheckCircle2 size={16} className="text-emerald-600 animate-in zoom-in-75 duration-200" />
               ) : isError ? (
                 <AlertCircle size={16} />
-              ) : currentTask.type === 'delete_folder' ? (
-                <Trash2 size={15} className="animate-pulse" />
-              ) : currentTask.type === 'delete_audio' ? (
-                <Trash2 size={15} className="animate-pulse" />
+              ) : currentTask.type === 'delete_folder' || currentTask.type === 'delete_audio' ? (
+                <Trash2 size={15} />
               ) : (
-                <Cloud size={15} className="animate-pulse" />
+                <Cloud size={15} />
               )}
             </div>
 
@@ -128,15 +126,15 @@ export const BackgroundSyncBanner: React.FC<BackgroundSyncBannerProps> = ({
           </div>
         </div>
 
-        {/* Sleek Progress Track */}
-        <div className="mt-2 w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+        {/* Sleek Matte Progress Track */}
+        <div className="mt-2 w-full h-1.5 bg-[var(--smriti-surface-subtle)] rounded-full overflow-hidden">
           <div
             className={`h-full rounded-full transition-all duration-300 ease-out ${
               isCompleted
-                ? 'bg-emerald-500'
+                ? 'bg-[var(--smriti-emerald)]'
                 : isError
-                ? 'bg-rose-500'
-                : 'bg-gradient-to-r from-rose-500 via-amber-500 to-emerald-500'
+                ? 'bg-[var(--smriti-rose)]'
+                : 'bg-[var(--smriti-saffron)]'
             }`}
             style={{ width: `${Math.max(currentTask.progressPercent, 5)}%` }}
           />

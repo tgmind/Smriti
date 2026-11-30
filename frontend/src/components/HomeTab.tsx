@@ -346,8 +346,8 @@ export const HomeTab: React.FC<HomeTabProps> = ({
         {/* Subtle Header */}
         <div className="flex items-center justify-between relative z-10 px-0.5">
           <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-slate-900 animate-pulse" />
-            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-900">
+            <span className="w-2 h-2 rounded-full bg-[var(--smriti-brand)]" />
+            <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--smriti-ink)]">
               Subject Folders
             </h2>
           </div>
@@ -392,10 +392,10 @@ export const HomeTab: React.FC<HomeTabProps> = ({
 
                       {/* Full Subject Name & Note Count Badge */}
                       <div className="w-full px-1">
-                        <span className="text-sm font-bold text-slate-900 block truncate leading-tight">
+                        <span className="text-sm font-bold text-[var(--smriti-ink)] block line-clamp-2 leading-tight">
                           {subj.fullName || subj.name}
                         </span>
-                        <span className="text-[10px] text-slate-500 font-mono font-semibold block truncate mt-1 bg-slate-100/80 py-0.5 px-2 rounded-full border border-slate-200/40">
+                        <span className="text-[10px] text-[var(--smriti-ink-muted)] font-mono font-semibold block mt-1 bg-[var(--smriti-surface-subtle)] py-0.5 px-2 rounded-full border border-[var(--smriti-border)]">
                           {subj.count}
                         </span>
                       </div>
@@ -477,7 +477,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                 <div className="flex items-center gap-2">
                   <span
                     className={`w-2 h-2 rounded-full ${
-                      isCurrentAudioPlaying ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'
+                      isCurrentAudioPlaying ? 'bg-emerald-400' : 'bg-amber-400'
                     }`}
                   />
                   <span className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
@@ -495,7 +495,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                   <span className="text-[10px] font-mono font-bold uppercase text-emerald-400 block tracking-wider">
                     {continueAudio.subject_name || 'Academic'}
                   </span>
-                  <h3 className="text-xs sm:text-sm font-bold text-white truncate mt-0.5">
+                  <h3 className="text-xs sm:text-sm font-bold text-white line-clamp-2 leading-snug mt-0.5">
                     {continueAudio.title}
                   </h3>
                 </div>
@@ -665,8 +665,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
               <span>Drive</span>
               {hasActiveTransfers ? (
                 <span className="flex h-2 w-2 relative shrink-0">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-sky-400 opacity-75" />
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-sky-500" />
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-[var(--smriti-saffron)]" />
                 </span>
               ) : (
                 <span className="text-[9px] font-mono font-bold px-1.5 py-0.2 rounded-full bg-sky-100 text-sky-700 shrink-0">
@@ -803,9 +802,9 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                 >
                   <AttachmentMedia variant="icon">
                     {transfer.direction === 'upload' ? (
-                      <Upload size={18} className="animate-bounce" />
+                      <Upload size={18} className="text-[var(--smriti-saffron)]" />
                     ) : (
-                      <Download size={18} className="animate-bounce" />
+                      <Download size={18} className="text-[var(--smriti-saffron)]" />
                     )}
                   </AttachmentMedia>
                   <AttachmentContent>

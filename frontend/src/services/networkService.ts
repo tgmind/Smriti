@@ -1,6 +1,7 @@
 import { bridge } from './bridge';
 import { googleDriveService } from './googleDrive';
 import { toastService } from './toastService';
+import { dataUsageService } from './dataUsageService';
 
 export type ConnectionType = 'wifi' | 'cellular' | 'ethernet' | 'other' | 'none' | 'unknown';
 
@@ -46,7 +47,11 @@ class NetworkService {
   constructor() {
     if (typeof localStorage !== 'undefined') {
       try {
-        const stored = localStorage.getItem('smriti_user_settings');
+        const uid = localStorage.getItem('smriti_active_uid') || 'guest';
+        const stored =
+          localStorage.getItem(`smriti_settings_${uid}`) ||
+          localStorage.getItem('smriti_settings') ||
+          localStorage.getItem('smriti_user_settings');
         if (stored) {
           const parsed = JSON.parse(stored);
           if (typeof parsed.offline_sync_wifi_only === 'boolean') {
@@ -58,6 +63,10 @@ class NetworkService {
       }
     }
     this.init();
+    dataUsageService.registerNetworkProvider(() => ({
+      networkType: this.getNetworkType(),
+      isMetered: this.isCellular(),
+    }));
   }
 
   public get offline_sync_wifi_only(): boolean {
@@ -192,10 +201,14 @@ class NetworkService {
   private persistWifiOnlySetting(wifiOnly: boolean) {
     if (typeof localStorage !== 'undefined') {
       try {
-        const stored = localStorage.getItem('smriti_user_settings');
+        const uid = localStorage.getItem('smriti_active_uid') || 'guest';
+        const scopedKey = `smriti_settings_${uid}`;
+        const stored = localStorage.getItem(scopedKey) || localStorage.getItem('smriti_user_settings');
         const settings = stored ? JSON.parse(stored) : {};
         settings.offline_sync_wifi_only = wifiOnly;
-        localStorage.setItem('smriti_user_settings', JSON.stringify(settings));
+        const json = JSON.stringify(settings);
+        localStorage.setItem(scopedKey, json);
+        localStorage.setItem('smriti_user_settings', json);
       } catch (e) {
         console.warn('[NetworkService] Failed saving settings to localStorage', e);
       }

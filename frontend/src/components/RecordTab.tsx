@@ -12,16 +12,18 @@ import {
   BookOpen,
   Cloud,
   CheckCircle2,
-  AlertCircle
+  AlertCircle,
+  Pause,
+  Play,
+  Bookmark
 } from 'lucide-react';
 import { bridge } from '../services/bridge';
-import { Subject, AudioItem, UploadProgressState } from '../types';
+import { Subject, AudioItem, UploadProgressState, NoiseReductionLevel } from '../types';
 import { formatDuration } from '../services/learningEngine';
 import { AudioTrimmer } from './AudioTrimmer';
 import { trimAudioBlob, cutMiddleAudioBlob } from '../services/audioTrimmerEngine';
 import { resolveSubjectVisual } from '../utils/subjectVisuals';
 import { toastService } from '../services/toastService';
-import { Bookmark } from 'lucide-react';
 
 interface RecordTabProps {
   subjects: Subject[];
@@ -87,6 +89,8 @@ export const RecordTab: React.FC<RecordTabProps> = ({
   const [trimFadeOut, setTrimFadeOut] = useState(true);
   const [editMode, setEditMode] = useState<'trim' | 'cut'>('trim');
   const [recordingMode, setRecordingMode] = useState<'standard' | 'lecture'>('standard');
+  const [noiseReductionLevel, setNoiseReductionLevel] = useState<NoiseReductionLevel>('balanced');
+  const [normalizeLoudness, setNormalizeLoudness] = useState<boolean>(true);
   const [bookmarks, setBookmarks] = useState<Array<{ id: string; timestampSeconds: number; label: string }>>([]);
 
   const [isSaving, setIsSaving] = useState(initialIsSaving);
@@ -212,12 +216,24 @@ export const RecordTab: React.FC<RecordTabProps> = ({
   // Recording Controls
   const handleStartRecording = async () => {
     const success = await bridge.startRecording({
-      enableNoiseSuppression: enhancementEnabled,
+      enableNoiseSuppression: enhancementEnabled && noiseReductionLevel !== 'off',
+      noiseReductionLevel,
+      normalizeLoudnessOnStop: normalizeLoudness,
       recordingMode
     });
     if (success) {
       setRecordedDuration(0);
       setBookmarks([]);
+      setRecordingState('recording');
+    }
+  };
+
+  const handleTogglePauseRecording = () => {
+    if (recordingState === 'recording') {
+      bridge.pauseRecording();
+      setRecordingState('paused');
+    } else if (recordingState === 'paused') {
+      bridge.resumeRecording();
       setRecordingState('recording');
     }
   };
@@ -371,28 +387,28 @@ export const RecordTab: React.FC<RecordTabProps> = ({
     <div className="space-y-4 pb-36 pt-3 px-4 max-w-md mx-auto">
       {/* Header */}
       <div className="pt-1">
-        <h1 className="text-2xl font-black text-slate-950 tracking-tight">
+        <h1 className="text-[26px] font-extrabold text-[var(--smriti-ink)] tracking-tight leading-tight">
           {recordingState === 'review' ? 'Review & Organize' : 'Record Note'}
         </h1>
-        <p className="text-xs text-slate-500 mt-0.5">
+        <p className="text-xs text-[var(--smriti-ink-muted)] mt-0.5 font-medium">
           {recordingState === 'review'
             ? 'Trim audio, assign to a subject folder, and tag key concepts.'
-            : 'Clean voice capture with on-device DSP noise suppression & visual trimming.'}
+            : 'Studio voice capture with adaptive DSP noise removal & smart leveling.'}
         </p>
       </div>
 
       {/* RECORDING / IDLE STATE */}
       {recordingState !== 'review' ? (
-        <div className="bg-white border border-slate-200/80 rounded-3xl p-6 shadow-2xs flex flex-col items-center justify-center space-y-5 min-h-[380px]">
+        <div className="bg-[var(--smriti-surface)] border border-[var(--smriti-border)] rounded-[28px] p-5 sm:p-6 shadow-xs flex flex-col items-center justify-center space-y-5 min-h-[410px]">
           {/* Status Indicator Pill */}
-          <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 border border-slate-200 text-slate-700">
+          <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)] text-[var(--smriti-ink)]">
             <span
               className={`w-2 h-2 rounded-full ${
                 recordingState === 'recording'
-                  ? 'bg-rose-500 animate-ping'
+                  ? 'bg-[var(--smriti-rose)]'
                   : recordingState === 'paused'
-                  ? 'bg-amber-500'
-                  : 'bg-slate-400'
+                  ? 'bg-[var(--smriti-gold)]'
+                  : 'bg-[var(--smriti-ink-muted)]'
               }`}
             />
             <span className="text-[11px] font-mono font-bold uppercase tracking-wider">
@@ -404,36 +420,81 @@ export const RecordTab: React.FC<RecordTabProps> = ({
             </span>
           </div>
 
-          {/* Recording Mode Selector (Samsung Voice Recorder Inspiration) */}
+          {/* Recording Mode & Noise Reduction Strength Selector (Samsung Voice Recorder One UI) */}
           {recordingState === 'idle' && (
-            <div className="flex items-center gap-1 p-1 bg-slate-100/90 rounded-2xl border border-slate-200 text-xs font-semibold">
-              <button
-                type="button"
-                onClick={() => setRecordingMode('standard')}
-                className={`py-1 px-3 rounded-xl transition-all cursor-pointer ${
-                  recordingMode === 'standard'
-                    ? 'bg-white text-slate-900 shadow-2xs font-bold'
-                    : 'text-slate-500 hover:text-slate-900'
-                }`}
-              >
-                Standard Voice
-              </button>
-              <button
-                type="button"
-                onClick={() => setRecordingMode('lecture')}
-                className={`py-1 px-3 rounded-xl transition-all cursor-pointer ${
-                  recordingMode === 'lecture'
-                    ? 'bg-white text-amber-800 shadow-2xs font-bold'
-                    : 'text-slate-500 hover:text-slate-900'
-                }`}
-              >
-                Focus / Lecture
-              </button>
+            <div className="w-full space-y-2.5 flex flex-col items-center">
+              <div className="flex items-center gap-1 p-1 bg-[var(--smriti-surface-subtle)] rounded-2xl border border-[var(--smriti-border)] text-xs font-semibold">
+                <button
+                  type="button"
+                  onClick={() => setRecordingMode('standard')}
+                  className={`py-1.5 px-3.5 rounded-xl transition-all cursor-pointer ${
+                    recordingMode === 'standard'
+                      ? 'bg-[var(--smriti-surface)] text-[var(--smriti-ink)] shadow-2xs font-bold'
+                      : 'text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-ink)]'
+                  }`}
+                >
+                  Standard Voice
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRecordingMode('lecture')}
+                  className={`py-1.5 px-3.5 rounded-xl transition-all cursor-pointer ${
+                    recordingMode === 'lecture'
+                      ? 'bg-[var(--smriti-surface)] text-[var(--smriti-saffron)] shadow-2xs font-bold'
+                      : 'text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-ink)]'
+                  }`}
+                >
+                  Focus / Lecture
+                </button>
+              </div>
+
+              <div className="w-full rounded-[18px] bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)] p-2.5 space-y-2">
+                <div className="flex items-center justify-between px-1">
+                  <span className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--smriti-ink-muted)] flex items-center gap-1">
+                    <Sparkles size={11} className="text-[var(--smriti-saffron)]" />
+                    Noise Removal Engine
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setNormalizeLoudness(!normalizeLoudness)}
+                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full border cursor-pointer transition-all ${
+                      normalizeLoudness
+                        ? 'bg-[var(--smriti-emerald)]/15 text-[var(--smriti-emerald)] border-[var(--smriti-emerald)]/35'
+                        : 'bg-[var(--smriti-surface)] text-[var(--smriti-ink-muted)] border-[var(--smriti-border)]'
+                    }`}
+                  >
+                    {normalizeLoudness ? 'Auto-Level ON' : 'Raw Gain'}
+                  </button>
+                </div>
+                <div className="grid grid-cols-4 gap-1">
+                  {(
+                    [
+                      { id: 'studio', label: 'Studio' },
+                      { id: 'balanced', label: 'Balanced' },
+                      { id: 'light', label: 'Light' },
+                      { id: 'off', label: 'Off' },
+                    ] as const
+                  ).map((lvl) => (
+                    <button
+                      key={lvl.id}
+                      type="button"
+                      onClick={() => setNoiseReductionLevel(lvl.id)}
+                      className={`py-1.5 rounded-xl text-[11px] font-bold transition-all cursor-pointer ${
+                        noiseReductionLevel === lvl.id
+                          ? 'bg-[var(--smriti-brand)] text-[var(--smriti-brand-ink)] shadow-2xs'
+                          : 'bg-[var(--smriti-surface)] text-[var(--smriti-ink-muted)] border border-[var(--smriti-border)]/70'
+                      }`}
+                    >
+                      {lvl.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
           )}
 
           {/* Large Digital Timer */}
-          <div className="text-5xl font-black font-mono text-slate-950 tracking-tight">
+          <div className="text-5xl font-black font-mono text-[var(--smriti-ink)] tracking-tight tabular-nums">
             {formatDuration(recordedDuration)}
           </div>
 
@@ -445,9 +506,9 @@ export const RecordTab: React.FC<RecordTabProps> = ({
                 className={`w-1.5 rounded-full transition-all duration-100 ${
                   recordingState === 'recording'
                     ? recordingMode === 'lecture'
-                      ? 'bg-amber-500'
-                      : 'bg-blue-600'
-                    : 'bg-slate-200'
+                      ? 'bg-[var(--smriti-saffron)]'
+                      : 'bg-[var(--smriti-brand)]'
+                    : 'bg-[var(--smriti-border-strong)]'
                 }`}
                 style={{
                   height: recordingState === 'recording' ? `${Math.max(12, amp)}%` : '15%'
@@ -461,18 +522,27 @@ export const RecordTab: React.FC<RecordTabProps> = ({
             {recordingState === 'idle' ? (
               <button
                 onClick={handleStartRecording}
-                className="w-20 h-20 rounded-full bg-blue-600 hover:bg-blue-500 text-white flex items-center justify-center shadow-lg shadow-blue-600/30 hover:scale-105 active:scale-95 transition-all cursor-pointer"
+                className="w-20 h-20 rounded-full bg-[var(--smriti-saffron)] hover:opacity-95 text-white flex items-center justify-center shadow-lg hover:scale-105 active:scale-95 transition-all cursor-pointer"
                 aria-label="Start recording"
               >
                 <Mic size={30} strokeWidth={2.4} />
               </button>
             ) : (
               <div className="flex items-center gap-3">
-                {/* Bookmark Marker Button (Samsung Voice Recorder Style) */}
+                <button
+                  type="button"
+                  onClick={handleTogglePauseRecording}
+                  className="px-3.5 py-2.5 rounded-2xl bg-[var(--smriti-surface-subtle)] text-[var(--smriti-ink)] border border-[var(--smriti-border)] text-xs font-bold flex items-center gap-1.5 active:scale-95 transition-all cursor-pointer"
+                  aria-label={recordingState === 'paused' ? 'Resume recording' : 'Pause recording'}
+                >
+                  {recordingState === 'paused' ? <Play size={15} /> : <Pause size={15} />}
+                  <span>{recordingState === 'paused' ? 'Resume' : 'Pause'}</span>
+                </button>
+
                 <button
                   type="button"
                   onClick={handleAddBookmark}
-                  className="px-3 py-2.5 rounded-2xl bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200/80 text-xs font-bold flex items-center gap-1.5 shadow-2xs active:scale-95 transition-all cursor-pointer"
+                  className="px-3 py-2.5 rounded-2xl bg-[var(--smriti-gold)]/15 text-[var(--smriti-gold)] border border-[var(--smriti-gold)]/35 text-xs font-bold flex items-center gap-1.5 active:scale-95 transition-all cursor-pointer"
                   title="Place timeline marker"
                   aria-label="Place timeline marker"
                 >
@@ -482,7 +552,7 @@ export const RecordTab: React.FC<RecordTabProps> = ({
 
                 <button
                   onClick={handleStopRecording}
-                  className="w-18 h-18 rounded-full bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center shadow-lg shadow-rose-600/30 active:scale-95 transition-all cursor-pointer"
+                  className="w-18 h-18 rounded-full bg-[var(--smriti-rose)] text-white flex items-center justify-center shadow-lg active:scale-95 transition-all cursor-pointer"
                   aria-label="Stop and review recording"
                 >
                   <Square size={24} fill="currentColor" />
@@ -491,10 +561,10 @@ export const RecordTab: React.FC<RecordTabProps> = ({
             )}
           </div>
 
-          <p className="text-[11px] text-slate-500 text-center max-w-xs leading-relaxed">
+          <p className="text-[11px] text-[var(--smriti-ink-muted)] text-center max-w-xs leading-relaxed">
             {recordingState === 'idle'
-              ? 'Tap microphone to start recording. Saved to your sovereign Google Drive.'
-              : 'Speak clearly into the microphone. Tap Mark to bookmark key moments, red square to stop and trim.'}
+              ? 'Tap microphone to start recording. Active DSP cleans background noise before saving.'
+              : 'Speak clearly into the microphone. Tap Mark to bookmark key moments or Pause anytime.'}
           </p>
         </div>
       ) : (
@@ -723,17 +793,17 @@ export const RecordTab: React.FC<RecordTabProps> = ({
           </div>
 
           {/* 4. ON-DEVICE DSP NOISE SUPPRESSION */}
-          <div className="bg-white border border-slate-200/90 rounded-2xl p-3.5 flex items-center justify-between gap-3 shadow-2xs">
+          <div className="bg-[var(--smriti-surface)] border border-[var(--smriti-border)] rounded-[22px] p-3.5 flex items-center justify-between gap-3 shadow-2xs">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-xl bg-sky-50 text-sky-700 border border-sky-200 flex items-center justify-center shrink-0">
+              <div className="w-8 h-8 rounded-xl bg-sky-500/12 text-sky-500 border border-sky-500/30 flex items-center justify-center shrink-0">
                 <Sparkles size={16} />
               </div>
               <div>
-                <span className="text-xs font-bold text-slate-900 block">
+                <span className="text-xs font-bold text-[var(--smriti-ink)] block">
                   Neural DSP Voice Clarity
                 </span>
-                <span className="text-[10px] text-slate-500">
-                  On-device background noise reduction applied
+                <span className="text-[10px] text-[var(--smriti-ink-muted)]">
+                  On-device background noise reduction applied ({noiseReductionLevel})
                 </span>
               </div>
             </div>
@@ -742,7 +812,7 @@ export const RecordTab: React.FC<RecordTabProps> = ({
               type="button"
               onClick={() => setEnhancementEnabled(!enhancementEnabled)}
               className={`w-11 h-6 rounded-full transition-colors relative flex items-center px-0.5 cursor-pointer ${
-                enhancementEnabled ? 'bg-slate-950' : 'bg-slate-200'
+                enhancementEnabled ? 'bg-[var(--smriti-brand)]' : 'bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)]'
               }`}
               aria-label="Toggle DSP Noise Suppression"
             >
@@ -755,29 +825,29 @@ export const RecordTab: React.FC<RecordTabProps> = ({
           </div>
 
           {/* 5. GOOGLE DRIVE CLOUD BACKUP SYNC */}
-          <div className="bg-white border border-slate-200/90 rounded-2xl p-3.5 flex items-center justify-between gap-3 shadow-2xs">
+          <div className="bg-[var(--smriti-surface)] border border-[var(--smriti-border)] rounded-[22px] p-3.5 flex items-center justify-between gap-3 shadow-2xs">
             <div className="flex items-center gap-2.5 min-w-0">
               <div
                 className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 border transition-colors ${
                   isDriveConnected
-                    ? 'bg-sky-50 text-sky-600 border-sky-200/80 shadow-2xs'
-                    : 'bg-slate-50 text-slate-400 border-slate-200/80'
+                    ? 'bg-sky-500/12 text-sky-500 border-sky-500/30 shadow-2xs'
+                    : 'bg-[var(--smriti-surface-subtle)] text-[var(--smriti-ink-muted)] border-[var(--smriti-border)]'
                 }`}
               >
                 <Cloud size={16} />
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
-                  <span className="text-xs font-bold text-slate-900 truncate">
+                  <span className="text-xs font-bold text-[var(--smriti-ink)] truncate">
                     Google Drive Backup
                   </span>
                   {isDriveConnected && (
-                    <span className="px-1.5 py-0.2 rounded-full text-[9px] font-bold font-mono bg-emerald-50 text-emerald-700 border border-emerald-200/70">
+                    <span className="px-1.5 py-0.2 rounded-full text-[9px] font-bold font-mono bg-[var(--smriti-emerald)]/12 text-[var(--smriti-emerald)] border border-[var(--smriti-emerald)]/30">
                       CONNECTED
                     </span>
                   )}
                 </div>
-                <span className="text-[10px] text-slate-500 block truncate">
+                <span className="text-[10px] text-[var(--smriti-ink-muted)] block truncate">
                   {isDriveConnected
                     ? 'Sync audio note to Google Drive cloud folder'
                     : 'Connect Drive for free cloud storage backup'}
@@ -790,7 +860,7 @@ export const RecordTab: React.FC<RecordTabProps> = ({
                 type="button"
                 onClick={() => setSyncToDrive(!syncToDrive)}
                 className={`w-11 h-6 rounded-full transition-colors relative flex items-center px-0.5 cursor-pointer ${
-                  syncToDrive ? 'bg-sky-500' : 'bg-slate-200'
+                  syncToDrive ? 'bg-sky-500' : 'bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)]'
                 }`}
                 aria-label="Toggle Google Drive Sync"
               >
@@ -805,10 +875,10 @@ export const RecordTab: React.FC<RecordTabProps> = ({
                 type="button"
                 onClick={handleConnectDriveFromRecord}
                 disabled={isConnectingDrive}
-                className="px-2.5 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200/80 text-[11px] font-semibold flex items-center gap-1 active:scale-95 transition-all shrink-0 cursor-pointer disabled:opacity-50"
+                className="px-2.5 py-1.5 rounded-full bg-sky-500/12 text-sky-600 border border-sky-500/30 text-[11px] font-semibold flex items-center gap-1 active:scale-95 transition-all shrink-0 cursor-pointer disabled:opacity-50"
               >
                 {isConnectingDrive ? (
-                  <RefreshCw size={11} className="animate-spin text-sky-600" />
+                  <RefreshCw size={11} className="animate-spin" />
                 ) : (
                   <Cloud size={11} />
                 )}
@@ -841,7 +911,7 @@ export const RecordTab: React.FC<RecordTabProps> = ({
                     ) : uploadProgress.stage === 'error' ? (
                       <AlertCircle size={18} className="text-rose-600" />
                     ) : (
-                      <Cloud size={18} className="text-sky-600 animate-pulse" />
+                      <Cloud size={18} className="text-[var(--smriti-brand)]" />
                     )}
                   </div>
                   <div className="min-w-0">
@@ -890,10 +960,10 @@ export const RecordTab: React.FC<RecordTabProps> = ({
                     aria-valuemax={100}
                     className={`h-full rounded-full transition-all duration-300 ease-out shadow-xs relative overflow-hidden ${
                       uploadProgress.stage === 'done'
-                        ? 'bg-emerald-500'
+                        ? 'bg-[var(--smriti-emerald)]'
                         : uploadProgress.stage === 'error'
-                        ? 'bg-amber-500'
-                        : 'bg-gradient-to-r from-sky-500 via-indigo-500 to-emerald-500'
+                        ? 'bg-[var(--smriti-gold)]'
+                        : 'bg-[var(--smriti-saffron)]'
                     }`}
                     style={{ width: `${Math.max(4, uploadProgress.percent)}%` }}
                   >
@@ -922,8 +992,8 @@ export const RecordTab: React.FC<RecordTabProps> = ({
 
                   <div className="flex items-center gap-1">
                     {uploadProgress.stage === 'uploading' && (
-                      <span className="flex items-center gap-1 text-sky-600 font-bold">
-                        <span className="w-1.5 h-1.5 rounded-full bg-sky-500 animate-ping inline-block" />
+                      <span className="flex items-center gap-1 text-[var(--smriti-saffron)] font-bold">
+                        <span className="w-1.5 h-1.5 rounded-full bg-[var(--smriti-saffron)] inline-block" />
                         <span>Real-time transfer</span>
                       </span>
                     )}
@@ -947,7 +1017,7 @@ export const RecordTab: React.FC<RecordTabProps> = ({
               type="button"
               onClick={handleDiscard}
               disabled={isSaving}
-              className="flex-1 py-3.5 rounded-2xl bg-white border border-slate-200 text-slate-700 hover:text-rose-600 hover:bg-rose-50/50 hover:border-rose-200 font-semibold text-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              className="flex-1 py-3.5 rounded-full bg-[var(--smriti-surface)] border border-[var(--smriti-border)] text-[var(--smriti-ink)] hover:text-[var(--smriti-rose)] hover:border-[var(--smriti-rose)]/40 font-semibold text-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
             >
               <Trash2 size={14} />
               <span>Discard</span>
@@ -957,11 +1027,11 @@ export const RecordTab: React.FC<RecordTabProps> = ({
               type="button"
               onClick={handleSave}
               disabled={isSaving || !title.trim()}
-              className="flex-[2] py-3.5 rounded-2xl bg-slate-950 hover:bg-slate-800 text-white font-semibold text-xs active:scale-98 transition-all flex items-center justify-center gap-2 shadow-sm disabled:opacity-50 cursor-pointer"
+              className="flex-[2] py-3.5 rounded-full bg-[var(--smriti-brand)] text-[var(--smriti-brand-ink)] font-semibold text-xs active:scale-98 transition-all flex items-center justify-center gap-2 shadow-sm disabled:opacity-50 cursor-pointer"
             >
               {isSaving ? (
                 <>
-                  <RefreshCw size={14} className="animate-spin text-amber-400" />
+                  <RefreshCw size={14} className="animate-spin text-[var(--smriti-gold)]" />
                   <span>
                     {uploadProgress?.stage === 'uploading'
                       ? `Saving to Drive (${uploadProgress.percent}%)`
@@ -974,7 +1044,7 @@ export const RecordTab: React.FC<RecordTabProps> = ({
                 </>
               ) : (
                 <>
-                  <HardDrive size={14} className="text-emerald-400" />
+                  <HardDrive size={14} className="text-[var(--smriti-emerald)]" />
                   <span>Save Audio Note</span>
                 </>
               )}

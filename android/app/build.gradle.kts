@@ -13,8 +13,19 @@ android {
     applicationId = "com.smriti.app"
     minSdk = 24
     targetSdk = 36
-    versionCode = 3
-    versionName = "1.2.0"
+    versionCode = 4
+    versionName = "2.0.0"
+
+    val admobAppId = (project.findProperty("SMRITI_ADMOB_APP_ID") as? String) ?: ""
+    val admobBannerUnitId = (project.findProperty("SMRITI_ADMOB_BANNER_UNIT_ID") as? String) ?: ""
+    val admobPlayerUnitId = (project.findProperty("SMRITI_ADMOB_PLAYER_UNIT_ID") as? String) ?: ""
+    val admobRewardedUnitId = (project.findProperty("SMRITI_ADMOB_REWARDED_UNIT_ID") as? String) ?: ""
+
+    manifestPlaceholders["admobAppId"] = admobAppId.ifEmpty { "unconfigured" }
+    buildConfigField("String", "ADMOB_APP_ID", "\"$admobAppId\"")
+    buildConfigField("String", "ADMOB_BANNER_UNIT_ID", "\"$admobBannerUnitId\"")
+    buildConfigField("String", "ADMOB_PLAYER_UNIT_ID", "\"$admobPlayerUnitId\"")
+    buildConfigField("String", "ADMOB_REWARDED_UNIT_ID", "\"$admobRewardedUnitId\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -71,6 +82,8 @@ dependencies {
   implementation(libs.androidx.media3.exoplayer)
   implementation(libs.androidx.media3.session)
   implementation(libs.androidx.media3.common)
+  implementation(libs.androidx.media3.datasource)
+  implementation(libs.androidx.media3.database)
 
   // Local Room Database (Layer A Offline Storage)
   implementation(libs.androidx.room.runtime)
@@ -85,4 +98,18 @@ dependencies {
 
   // Testing
   testImplementation(libs.junit)
+}
+
+// Automatically sync fresh web production bundle into Android assets when built
+val syncFrontendDist by tasks.registering(Sync::class) {
+  val distDir = rootProject.layout.projectDirectory.dir("../frontend/dist").asFile
+  val indexFile = distDir.resolve("index.html")
+  val targetDir = layout.projectDirectory.dir("src/main/assets/dist")
+  onlyIf { distDir.exists() && indexFile.exists() }
+  from(distDir)
+  into(targetDir)
+}
+
+tasks.named("preBuild") {
+  dependsOn(syncFrontendDist)
 }

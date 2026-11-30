@@ -1,231 +1,124 @@
-# SMRITI DATABASE SCHEMA & ROW-LEVEL SECURITY
+# SMRITI DATABASE SCHEMA, MIGRATIONS & STORAGE REFERENCE
 
-**Platform:** Supabase Free Tier (PostgreSQL 15+)  
-**Target:** SMRITI Production Database  
-**Author:** Antigravity Autonomous Senior Product Engineering Team  
+**Platform:** Supabase PostgreSQL 15+ (Layer B) + Android Room v2 (Layer A)  
+**Migrations Applied:**
+1. `supabase/migrations/20261111000001_initial_smriti_schema.sql`
+2. `supabase/migrations/20261118000001_track_play_counts.sql`
+3. `supabase/migrations/20261119000001_add_user_blocking_and_roles.sql`
 
 ---
 
-## 1. Schema Overview
-
-The database uses PostgreSQL with UUID primary keys and strict Row-Level Security (RLS) policies. Every table containing user data has a foreign key to `auth.users(id)` and RLS policies ensuring users can only read, write, update, and delete their own rows.
+## 1. Entity Relationship Overview
 
 ```
                       ┌──────────────────┐
                       │    auth.users    │
                       └─────────┬────────┘
-                                │
+                                │ (on_auth_user_created)
         ┌───────────────────────┼────────────────────────┐
         ▼                       ▼                        ▼
   ┌──────────┐          ┌──────────────┐          ┌──────────────┐
   │ profiles │          │user_settings │          │ user_devices │
-  └─────┬────┘          └──────────────┘          └──────────────┘
-        │
-        ├─────────────────────────────┬───────────────────────────┐
-        ▼                             ▼                           ▼
-  ┌──────────┐                 ┌─────────────┐             ┌─────────────┐
-  │ subjects │                 │ collections │             │  playlists  │
-  └─────┬────┘                 └──────┬──────┘             └──────┬──────┘
-        │                             │                           │
-        └──────────────┬──────────────┘                           ▼
-                       ▼                                  ┌───────────────┐
-                ┌─────────────┐                           │playlist_items │
-                │ audio_items │◄──────────────────────────┴───────────────┘
+  │ (+role,  │          └──────────────┘          └──────────────┘
+  │  blocked)│                                           │
+  └─────┬────┘                                    ┌──────────────┐
+        │                                         │  sync_state  │
+        ├─────────────────────────────┬───────────┴──────────────┐
+        ▼                             ▼                          ▼
+  ┌──────────┐                 ┌─────────────┐            ┌─────────────┐
+  │ subjects │                 │ collections │            │  playlists  │
+  └─────┬────┘                 └──────┬──────┘            └──────┬──────┘
+        │                             │                          │
+        └──────────────┬──────────────┘                          ▼
+                       ▼                                  ┌──────────────┐
+                ┌─────────────┐                           │playlist_items│
+                │ audio_items │◄──────────────────────────┴──────────────┘
+                │ (+play_count│
+                │ last_played)│
                 └──────┬──────┘
                        │
-        ┌──────────────┼───────────────────────────┬──────────────────────┐
-        ▼              ▼                           ▼                      ▼
-┌───────────────┐┌───────────┐             ┌───────────────┐      ┌───────────────┐
-│playback_events││audio_stats│             │recall_assessm.│      │revision_sched.│
-└───────────────┘└───────────┘             └───────────────┘      └───────────────┘
+        ┌──────────────┼──────────────────────┬─────────────────────┐
+        ▼              ▼                      ▼                     ▼
+┌───────────────┐┌───────────┐        ┌───────────────┐     ┌───────────────┐
+│playback_events││audio_stats│        │recall_assessm.│     │revision_sched.│
+└───────────────┘└───────────┘        └───────────────┘     └───────────────┘
 ```
 
 ---
 
-## 2. Table Specifications
+## 2. Supabase PostgreSQL Tables (15 Tables)
 
 ### 2.1 `profiles`
-User account profile information linked to Supabase Auth.
-- `id`: `uuid primary key references auth.users(id) on delete cascade`
-- `email`: `text not null`
-- `display_name`: `text`
-- `avatar_url`: `text`
-- `google_drive_connected`: `boolean default false`
-- `google_drive_folder_id`: `text`
-- `created_at`: `timestamptz default now()`
-- `updated_at`: `timestamptz default now()`
+Linked 1:1 with `auth.users(id)` (`ON DELETE CASCADE`).
+- **Base (`20261111000001`):** `id uuid PK`, `email text NOT NULL`, `display_name text`, `avatar_url text`, `google_drive_connected boolean DEFAULT false`, `google_drive_folder_id text`, `created_at timestamptz`, `updated_at timestamptz`.
+- **Governance (`20261119000001`):**
+  - `is_blocked boolean NOT NULL DEFAULT false`
+  - `blocked_reason text DEFAULT NULL`
+  - `role text NOT NULL DEFAULT 'student' CHECK (role IN ('student', 'admin', 'teacher'))`
+  - `last_seen_at timestamptz DEFAULT now()`
+- **Indexes:** `idx_profiles_email (lower(email))`, `idx_profiles_is_blocked`, `idx_profiles_role`, `idx_profiles_last_seen (last_seen_at DESC)`.
 
 ### 2.2 `user_settings`
-Preferences for audio playback, study goals, and cache limits.
-- `id`: `uuid primary key default gen_random_uuid()`
-- `user_id`: `uuid not null references auth.users(id) on delete cascade unique`
-- `daily_listening_goal_minutes`: `integer default 30`
-- `default_playback_speed`: `numeric(3,2) default 1.00`
-- `auto_rewind_seconds`: `integer default 5`
-- `ab_loop_default_padding_ms`: `integer default 0`
-- `cache_limit_mb`: `integer default 250`
-- `theme_mode`: `text default 'system'` -- 'system', 'light', 'dark'
-- `offline_sync_wifi_only`: `boolean default true`
-- `spaced_repetition_algorithm`: `text default 'sm2'`
-- `created_at`: `timestamptz default now()`
-- `updated_at`: `timestamptz default now()`
+`id uuid PK`, `user_id uuid UNIQUE`, `daily_listening_goal_minutes int DEFAULT 30`, `default_playback_speed numeric(3,2) DEFAULT 1.00`, `auto_rewind_seconds int DEFAULT 5`, `ab_loop_default_padding_ms int DEFAULT 0`, `cache_limit_mb int DEFAULT 250`, `theme_mode text DEFAULT 'system'`, `offline_sync_wifi_only boolean DEFAULT true`, `spaced_repetition_algorithm text DEFAULT 'sm2'`, `created_at`, `updated_at`.
 
-### 2.3 `subjects`
-Top-level educational categorizations (e.g. Physics, Chemistry, Anatomy).
-- `id`: `uuid primary key default gen_random_uuid()`
-- `user_id`: `uuid not null references auth.users(id) on delete cascade`
-- `name`: `text not null`
-- `icon_name`: `text default 'BookOpen'`
-- `color_hex`: `text default '#6366f1'`
-- `description`: `text`
-- `sort_order`: `integer default 0`
-- `created_at`: `timestamptz default now()`
-- `updated_at`: `timestamptz default now()`
+### 2.3 `subjects` & `collections`
+- **`subjects`:** `id uuid PK`, `user_id uuid`, `name text`, `icon_name text DEFAULT 'BookOpen'`, `color_hex text DEFAULT '#6366f1'`, `description text`, `sort_order int DEFAULT 0`, `created_at`, `updated_at`. Index: `idx_subjects_user(user_id)`.
+- **`collections`:** `id uuid PK`, `user_id uuid`, `subject_id uuid REFERENCES subjects ON DELETE SET NULL`, `title text`, `description text`, `sort_order int DEFAULT 0`, `created_at`, `updated_at`. Index: `idx_collections_user_subject(user_id, subject_id)`.
 
-### 2.4 `collections`
-Sub-units or chapters within a subject.
-- `id`: `uuid primary key default gen_random_uuid()`
-- `user_id`: `uuid not null references auth.users(id) on delete cascade`
-- `subject_id`: `uuid references subjects(id) on delete set null`
-- `title`: `text not null`
-- `description`: `text`
-- `sort_order`: `integer default 0`
-- `created_at`: `timestamptz default now()`
-- `updated_at`: `timestamptz default now()`
+### 2.4 `audio_items`
+- **Base (`20261111000001`):** `id uuid PK`, `user_id uuid`, `subject_id uuid`, `collection_id uuid`, `title text`, `description text`, `duration_seconds numeric(8,2) DEFAULT 0.00`, `source_type text DEFAULT 'recorded'`, `file_format text DEFAULT 'm4a'`, `google_drive_file_id text`, `google_drive_web_content_link text`, `file_size_bytes bigint DEFAULT 0`, `audio_enhancement_applied boolean DEFAULT false`, `waveform_peaks jsonb DEFAULT '[]'`, `key_terms text[] DEFAULT '{}'`, `is_favorite boolean DEFAULT false`, `last_listened_at timestamptz`, `created_at`, `updated_at`.
+- **Play Count (`20261118000001`):**
+  - `play_count integer NOT NULL DEFAULT 0 CHECK (play_count >= 0)`
+  - `last_played_at timestamptz`
+- **Indexes:** `idx_audio_items_user(user_id)`, `idx_audio_items_subject(user_id, subject_id)`, `idx_audio_items_favorite(user_id, is_favorite)`, `idx_audio_items_user_play_count(user_id, play_count DESC)`.
 
-### 2.5 `audio_items`
-Core audio metadata pointing to files stored in the student's Google Drive.
-- `id`: `uuid primary key default gen_random_uuid()`
-- `user_id`: `uuid not null references auth.users(id) on delete cascade`
-- `subject_id`: `uuid references subjects(id) on delete set null`
-- `collection_id`: `uuid references collections(id) on delete set null`
-- `title`: `text not null`
-- `description`: `text`
-- `duration_seconds`: `numeric(8,2) not null default 0`
-- `source_type`: `text not null` -- 'recorded', 'imported'
-- `file_format`: `text not null default 'm4a'` -- 'm4a', 'aac', 'mp3', 'wav', 'ogg'
-- `google_drive_file_id`: `text`
-- `google_drive_web_content_link`: `text`
-- `file_size_bytes`: `bigint default 0`
-- `audio_enhancement_applied`: `boolean default false`
-- `waveform_peaks`: `jsonb default '[]'` -- compact array of normalized peaks (0-100)
-- `key_terms`: `text[] default '{}'`
-- `is_favorite`: `boolean default false`
-- `last_listened_at`: `timestamptz`
-- `created_at`: `timestamptz default now()`
-- `updated_at`: `timestamptz default now()`
+### 2.5 `playlists` & `playlist_items`
+- **`playlists`:** `id`, `user_id`, `title`, `description`, `is_smart`, `smart_filter_criteria jsonb`, `created_at`, `updated_at`.
+- **`playlist_items`:** `id`, `playlist_id REFERENCES playlists ON DELETE CASCADE`, `audio_id REFERENCES audio_items ON DELETE CASCADE`, `sort_order`, `added_at`, `UNIQUE (playlist_id, audio_id)`.
 
-### 2.6 `playlists` & `playlist_items`
-User-curated sequential listening lists.
-- `playlists`: `id`, `user_id`, `title`, `description`, `is_smart`, `smart_filter_criteria`, `created_at`, `updated_at`
-- `playlist_items`: `id`, `playlist_id`, `audio_id`, `sort_order`, `added_at`
+### 2.6 `playback_events`, `audio_statistics`, & `daily_statistics`
+- **`playback_events`:** `id uuid PK` (client-generated UUID for idempotency), `user_id`, `audio_id`, `device_id`, `start_timestamp`, `end_timestamp`, `actual_listening_duration_seconds numeric(8,2)`, `completion_percentage numeric(5,2)`, `is_completed_play boolean`, `playback_speed numeric(3,2)`, `client_recorded_at`, `server_synced_at`.
+- **`audio_statistics`:** `audio_id uuid PK`, `user_id`, `total_listening_seconds numeric(12,2)`, `play_count int`, `completion_count int`, `first_listened_at`, `last_listened_at`, `updated_at`.
+- **`daily_statistics`:** `id uuid PK`, `user_id`, `study_date date`, `subject_id uuid`, `total_listening_seconds numeric(10,2)`, `completed_plays int`, `assessments_taken int`, `successful_recalls int`, `UNIQUE (user_id, study_date, subject_id)`.
+  - **Known Audit Bug:** Standard `UNIQUE (user_id, study_date, subject_id)` treats `NULL` `subject_id` values as distinct in PostgreSQL unless `NULLS NOT DISTINCT` is specified, allowing duplicate rows per date when `subject_id IS NULL`.
 
-### 2.7 `playback_events`
-Individual validated listening occurrences.
-- `id`: `uuid primary key default gen_random_uuid()` -- idempotent client event UUID
-- `user_id`: `uuid not null references auth.users(id) on delete cascade`
-- `audio_id`: `uuid not null references audio_items(id) on delete cascade`
-- `device_id`: `text`
-- `start_timestamp`: `timestamptz not null`
-- `end_timestamp`: `timestamptz not null`
-- `actual_listening_duration_seconds`: `numeric(8,2) not null`
-- `completion_percentage`: `numeric(5,2) not null`
-- `is_completed_play`: `boolean not null default false`
-- `playback_speed`: `numeric(3,2) default 1.00`
-- `client_recorded_at`: `timestamptz not null`
-- `server_synced_at`: `timestamptz default now()`
+### 2.7 `recall_assessments` & `revision_schedule`
+- **`recall_assessments`:** `id`, `user_id`, `audio_id`, `subject_id`, `assessment_type` (`self_rating` | `flashcard` | `mcq` | `short_answer`), `prompt`, `correct_answer`, `options jsonb`, `explanation`, `audio_timestamp_seconds`, `created_at`, `updated_at`.
+- **`revision_schedule`:** `id`, `user_id`, `assessment_id`, `audio_id`, `ease_factor numeric(4,2) DEFAULT 2.50`, `repetition_count int DEFAULT 0`, `interval_days int DEFAULT 1`, `last_rating int`, `last_reviewed_at`, `next_review_due date DEFAULT current_date`, `status text DEFAULT 'learning'`, `created_at`, `updated_at`, `UNIQUE (user_id, assessment_id)`.
 
-### 2.8 `audio_statistics`
-Rollup counters for quick aggregation without scanning millions of events.
-- `audio_id`: `uuid primary key references audio_items(id) on delete cascade`
-- `user_id`: `uuid not null references auth.users(id) on delete cascade`
-- `total_listening_seconds`: `numeric(12,2) default 0`
-- `play_count`: `integer default 0`
-- `completion_count`: `integer default 0`
-- `first_listened_at`: `timestamptz`
-- `last_listened_at`: `timestamptz`
-- `updated_at`: `timestamptz default now()`
-
-### 2.9 `daily_statistics`
-Daily study time per subject for streak and weekly goal tracking.
-- `id`: `uuid primary key default gen_random_uuid()`
-- `user_id`: `uuid not null references auth.users(id) on delete cascade`
-- `study_date`: `date not null`
-- `subject_id`: `uuid references subjects(id) on delete set null`
-- `total_listening_seconds`: `numeric(10,2) default 0`
-- `completed_plays`: `integer default 0`
-- `assessments_taken`: `integer default 0`
-- `successful_recalls`: `integer default 0`
-- `unique (user_id, study_date, subject_id)`
-
-### 2.10 `recall_assessments`
-Test questions and student flashcards attached to audio or concepts.
-- `id`: `uuid primary key default gen_random_uuid()`
-- `user_id`: `uuid not null references auth.users(id) on delete cascade`
-- `audio_id`: `uuid references audio_items(id) on delete cascade`
-- `subject_id`: `uuid references subjects(id) on delete set null`
-- `assessment_type`: `text not null` -- 'self_rating', 'flashcard', 'mcq', 'short_answer'
-- `prompt`: `text not null`
-- `correct_answer`: `text not null`
-- `options`: `jsonb default '[]'` -- For multiple choice: array of strings
-- `explanation`: `text`
-- `audio_timestamp_seconds`: `numeric(8,2)` -- Link question to exact second in audio
-- `created_at`: `timestamptz default now()`
-- `updated_at`: `timestamptz default now()`
-
-### 2.11 `revision_schedule`
-Spaced repetition state for each assessed item or audio concept.
-- `id`: `uuid primary key default gen_random_uuid()`
-- `user_id`: `uuid not null references auth.users(id) on delete cascade`
-- `assessment_id`: `uuid references recall_assessments(id) on delete cascade`
-- `audio_id`: `uuid references audio_items(id) on delete cascade`
-- `ease_factor`: `numeric(4,2) not null default 2.50`
-- `repetition_count`: `integer not null default 0`
-- `interval_days`: `integer not null default 1`
-- `last_rating`: `integer` -- 0=Again, 1=Hard, 2=Good, 3=Easy
-- `last_reviewed_at`: `timestamptz`
-- `next_review_due`: `date not null default current_date`
-- `status`: `text not null default 'learning'` -- 'learning', 'review', 'mastered'
-- `created_at`: `timestamptz default now()`
-- `updated_at`: `timestamptz default now()`
-- `unique (user_id, assessment_id)`
-
-### 2.12 `listening_sessions`
-Active listening sessions for continuity across app restarts.
-- `id`: `uuid primary key default gen_random_uuid()`
-- `user_id`: `uuid not null references auth.users(id) on delete cascade`
-- `audio_id`: `uuid not null references audio_items(id) on delete cascade`
-- `last_position_seconds`: `numeric(8,2) not null default 0`
-- `speed`: `numeric(3,2) default 1.00`
-- `ab_loop_start`: `numeric(8,2)`
-- `ab_loop_end`: `numeric(8,2)`
-- `is_active`: `boolean default true`
-- `updated_at`: `timestamptz default now()`
-
-### 2.13 `user_devices`
-Tracks registered devices for sync identification.
-- `id`: `uuid primary key default gen_random_uuid()`
-- `user_id`: `uuid not null references auth.users(id) on delete cascade`
-- `device_identifier`: `text not null`
-- `device_model`: `text`
-- `app_version`: `text`
-- `last_seen_at`: `timestamptz default now()`
-- `unique (user_id, device_identifier)`
-
-### 2.14 `sync_state`
-Tracks vector timestamps and sync markers.
-- `id`: `uuid primary key default gen_random_uuid()`
-- `user_id`: `uuid not null references auth.users(id) on delete cascade`
-- `device_id`: `text not null`
-- `last_sync_timestamp`: `timestamptz default now()`
-- `pending_client_mutations`: `integer default 0`
-- `unique (user_id, device_id)`
+### 2.8 `listening_sessions`, `user_devices`, & `sync_state`
+- **`listening_sessions`:** `id`, `user_id`, `audio_id`, `last_position_seconds`, `speed`, `ab_loop_start`, `ab_loop_end`, `is_active`, `updated_at`.
+- **`user_devices`:** `id`, `user_id`, `device_identifier`, `device_model`, `app_version`, `last_seen_at`, `UNIQUE (user_id, device_identifier)`.
+- **`sync_state`:** `id`, `user_id`, `device_id`, `last_sync_timestamp`, `pending_client_mutations`, `UNIQUE (user_id, device_id)`.
 
 ---
 
-## 3. Row-Level Security (RLS) Principles
+## 3. Stored Procedures, Triggers & RLS
 
-1. RLS is enabled on **all** tables: `ALTER TABLE ... ENABLE ROW LEVEL SECURITY;`
-2. Default deny-all policy.
-3. Access policies use `WHERE auth.uid() = user_id` for SELECT, INSERT, UPDATE, DELETE.
-4. Users cannot modify or view other users' audio items, revision schedules, or analytics.
+### 3.1 Functions & Triggers
+1. **`handle_new_user()` (`AFTER INSERT ON auth.users`, `SECURITY DEFINER`):**
+   - Inserts `profiles` row, `user_settings` row, and 4 default subjects (`Physics`, `Chemistry`, `Biology`, `Mathematics`). *(Note: Frontend `DEFAULT_SUBJECTS` uses `General`.)*
+2. **`record_playback_event_atomic(...)` (`SECURITY INVOKER`):**
+   - Checks `auth.uid()`, deduplicates by `p_event_id`, inserts `playback_events`, rolls up `audio_statistics` and `daily_statistics`, updates `audio_items.last_listened_at`. *(Currently unused by frontend.)*
+3. **`increment_audio_play_count(...)` (`SECURITY DEFINER`, `SET search_path = public`, `GRANT TO authenticated`):**
+   - Checks `auth.uid()`, locates audio by `p_audio_id` or `p_google_drive_file_id`, atomically increments `audio_items.play_count`, or auto-creates `subjects` + `audio_items` rows. *(Currently blocked in production because frontend never establishes a Supabase Auth session.)*
+4. **`register_or_sync_student(p_email, p_display_name, p_avatar_url)` (`SECURITY DEFINER`, `GRANT TO anon, authenticated, service_role`):**
+   - Looks up or inserts directly into `auth.users` and `public.profiles`, returns `{ success, profile_id, is_blocked, blocked_reason, role }`. **CRITICAL AUDIT FINDING:** `anon` grant allows unauthenticated user creation/enumeration and must be revoked in Upgrade Phase 1.
+5. **`check_user_status(p_email)` (`SECURITY DEFINER`, `GRANT TO anon, authenticated, service_role`):**
+   - Returns `{ is_blocked, blocked_reason, role, registered }` for `p_email`. **CRITICAL AUDIT FINDING:** `anon` grant leaks email registration and block status; must be restricted in Upgrade Phase 1.
+
+### 3.2 Row-Level Security (RLS)
+- RLS is enabled on all 15 tables.
+- `profiles`: `SELECT`, `INSERT`, `UPDATE` restricted to `auth.uid() = id`. *(No trigger yet preventing users from updating their own `role` or `is_blocked` column via direct PostgREST `UPDATE` once authenticated! Fix planned in Phase 1.)*
+- 13 `user_id`-scoped tables: `SELECT`, `INSERT`, `UPDATE`, `DELETE` restricted to `auth.uid() = user_id`.
+- `playlist_items`: `FOR ALL` restricted via `EXISTS (SELECT 1 FROM public.playlists p WHERE p.id = playlist_items.playlist_id AND p.user_id = auth.uid())`.
+
+---
+
+## 4. Android Room Database (`smriti_operational.db`, Version 2)
+
+Defined in `android/app/src/main/kotlin/com/smriti/app/data/`:
+- **`cached_audio_items` (`CachedAudioEntity`):** `id`, `title`, `subjectName`, `durationSeconds`, `localFilePath`, `googleDriveFileId`, `fileSizeBytes`, `isFavorite`, `lastListenedAt`, `addedAt`, `playCount`, `lastPlayedAt`.
+- **`pending_playback_events` (`PendingPlaybackEventEntity`):** `id`, `audioId`, `startTimestamp`, `endTimestamp`, `actualDurationSeconds`, `completionPercentage`, `isCompletedPlay`, `playbackSpeed`, `clientRecordedAt`, `retryCount`, `verifiedFullPlay`.
+- **`offline_revisions` (`OfflineRevisionEntity`):** `id`, `assessmentId`, `audioId`, `prompt`, `correctAnswer`, `optionsJson`, `easeFactor`, `repetitionCount`, `intervalDays`, `nextReviewDue`, `status`, `updatedAt`.
+- **Migration `1 -> 2`:** Adds `playCount`, `lastPlayedAt` to `cached_audio_items` and `verifiedFullPlay` to `pending_playback_events`. Configured with `.fallbackToDestructiveMigration()`.

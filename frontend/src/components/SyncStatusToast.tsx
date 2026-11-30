@@ -69,14 +69,14 @@ export const SyncStatusToast: React.FC<SyncStatusToastProps> = ({
       aria-atomic="true"
     >
       <div
-        className="pointer-events-auto bg-slate-900/95 backdrop-blur-md text-white border border-slate-700/80 shadow-[0_14px_34px_-6px_rgba(15,23,42,0.38)] max-w-[calc(100vw-24px)] sm:max-w-sm w-fit min-w-[240px] rounded-2xl px-3.5 py-2.5 transition-all duration-150"
+        className="pointer-events-auto bg-[#241F3B] text-[#FAF5EE] border border-[#3F3750] shadow-[0_12px_28px_rgba(28,22,19,0.22)] max-w-[calc(100vw-24px)] sm:max-w-sm w-fit min-w-[240px] rounded-2xl px-3.5 py-2.5 transition-micro"
       >
         <div className="flex items-center gap-3 w-full">
           {/* Leading Icon Badge */}
           <div
             className={`w-7 h-7 sm:w-8 sm:h-8 rounded-xl flex items-center justify-center shrink-0 ${badgeClasses}`}
           >
-            {isPaused && <Radio size={15} className="animate-pulse text-amber-400" />}
+            {isPaused && <Radio size={15} className="text-amber-400" />}
             {isWifiConnected && <Wifi size={15} className="text-emerald-400" />}
             {isOffline && <CloudOff size={15} className="text-rose-400" />}
             {isSynced && <CheckCircle2 size={15} className="text-emerald-400" />}

@@ -1,0 +1,31 @@
+# SMRITI Supabase Project Configuration
+project_id = "wppnfezoqpcgmowdkofp"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[auth]
+enabled = true
+site_url = "https://smriti.pages.dev"
+additional_redirect_urls = [
+  "http://localhost:3000",
+  "http://localhost:5173",
+  "https://smriti.pages.dev",
+  "https://appassets.androidplatform.net"
+]
+jwt_expiry = 3600
+enable_refresh_token_rotation = true
+refresh_token_reuse_interval = 10
+
+[functions.drive-token-store]
+verify_jwt = false
+
+[functions.drive-token-refresh]
+verify_jwt = false
+
+[functions.drive-token-revoke]
+verify_jwt = false

@@ -56,7 +56,8 @@ describe('Attachment Component (shadcn/ui style)', () => {
     expect(html).toContain('uploading-derivation.m4a');
     expect(html).toContain('Uploading 65%');
     expect(html).toContain('data-state="uploading"');
-    expect(html).toContain('animate-pulse');
+    expect(html).not.toContain('animate-pulse');
+    expect(html).toContain('text-[var(--smriti-saffron)]');
   });
 
   it('renders attachment group with role="group"', () => {

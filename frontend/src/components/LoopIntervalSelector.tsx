@@ -87,44 +87,50 @@ export const LoopIntervalSelector: React.FC<LoopIntervalSelectorProps> = ({
   };
 
   return (
-    <div className="space-y-3 select-none text-slate-900">
+    <div className="space-y-3 select-none text-[var(--smriti-ink)]">
       {/* 1. Unified Loop Studio Card (Header + Dual Slider) */}
-      <div className="bg-slate-50/90 p-3 sm:p-3.5 rounded-2xl border border-slate-200/90 shadow-2xs space-y-2.5">
+      <div className="bg-[var(--smriti-surface-subtle)] p-3 sm:p-3.5 rounded-2xl border border-[var(--smriti-border)] space-y-2.5">
         <div className="flex items-center justify-between text-xs">
           <div className="flex items-center gap-1.5">
             <div
               className={`size-6 rounded-lg flex items-center justify-center transition-colors ${
-                activeLoop?.enabled ? 'bg-amber-100 text-amber-700' : 'bg-slate-200/70 text-slate-600'
+                activeLoop?.enabled
+                  ? 'bg-[var(--smriti-saffron)]/15 text-[var(--smriti-saffron)]'
+                  : 'bg-[var(--smriti-surface)] border border-[var(--smriti-border)] text-[var(--smriti-ink-muted)]'
               }`}
             >
               <BookmarkCheck
                 size={14}
-                className={activeLoop?.enabled ? 'text-amber-600' : 'text-slate-500'}
+                className={activeLoop?.enabled ? 'text-[var(--smriti-saffron)]' : 'text-[var(--smriti-ink-muted)]'}
               />
             </div>
-            <span className="font-bold text-slate-800">Repeat Interval</span>
+            <span className="font-bold text-[var(--smriti-ink)]">Repeat Interval</span>
           </div>
 
           <div className="flex items-center gap-1.5 font-mono text-[11px]">
-            <span className="font-bold text-slate-900 bg-white px-2 py-0.5 rounded-lg border border-slate-200 shadow-2xs">
+            <span className="font-bold text-[var(--smriti-ink)] bg-[var(--smriti-surface)] px-2 py-0.5 rounded-lg border border-[var(--smriti-border)] tabular-nums">
               {formatDuration(startSec)} → {formatDuration(endSec)}
             </span>
-            <span className="text-slate-500 font-semibold text-[10.5px]">({Math.round(loopDuration)}s)</span>
+            <span className="text-[var(--smriti-ink-muted)] font-semibold text-[10.5px] tabular-nums">
+              ({Math.round(loopDuration)}s)
+            </span>
           </div>
         </div>
 
-        <div className="flex justify-between items-center text-[10px] font-mono text-slate-500 px-0.5">
+        <div className="flex justify-between items-center text-[10px] font-mono text-[var(--smriti-ink-muted)] px-0.5">
           <span className="flex items-center gap-1.5">
             <span
               className={`size-1.5 rounded-full ${
-                activeLoop?.enabled ? 'bg-amber-500 animate-pulse' : 'bg-amber-500'
+                activeLoop?.enabled ? 'bg-[var(--smriti-saffron)]' : 'bg-[var(--smriti-border-strong)]'
               }`}
             />
             Drag handles A &amp; B or slide range
           </span>
           <span
             className={`font-semibold px-1.5 py-0.5 rounded-md text-[10px] ${
-              activeLoop?.enabled ? 'bg-amber-100 text-amber-800 font-bold' : 'text-slate-500'
+              activeLoop?.enabled
+                ? 'bg-[var(--smriti-saffron)]/15 text-[var(--smriti-saffron)] font-bold'
+                : 'text-[var(--smriti-ink-muted)]'
             }`}
           >
             {activeLoop?.enabled ? 'Looping Active' : 'Previewing'}
@@ -143,10 +149,10 @@ export const LoopIntervalSelector: React.FC<LoopIntervalSelectorProps> = ({
           onCommit={handleSliderCommit}
         />
 
-        <div className="flex justify-between text-[10px] font-mono text-slate-400 px-0.5">
+        <div className="flex justify-between text-[10px] font-mono text-[var(--smriti-ink-muted)] px-0.5">
           <span>0:00</span>
-          <span className="text-slate-600 font-medium flex items-center gap-1">
-            <span className="size-1.5 rounded-full bg-emerald-500 inline-block" />
+          <span className="text-[var(--smriti-ink)] font-medium flex items-center gap-1 tabular-nums">
+            <span className="size-1.5 rounded-full bg-[var(--smriti-emerald)] inline-block" />
             Playback at {formatDuration(currentPosition)}
           </span>
           <span>{formatDuration(safeDuration)}</span>
@@ -156,24 +162,24 @@ export const LoopIntervalSelector: React.FC<LoopIntervalSelectorProps> = ({
       {/* 2. Precision Stepper Fine-Tuning Cards for A and B */}
       <div className="grid grid-cols-2 gap-2">
         {/* Point A Controls */}
-        <div className="bg-slate-50/80 p-2.5 rounded-xl border border-slate-200/90 shadow-2xs space-y-1.5">
+        <div className="bg-[var(--smriti-surface-subtle)] p-2.5 rounded-xl border border-[var(--smriti-border)] space-y-1.5">
           <div className="flex items-center justify-between text-[11px]">
-            <span className="font-bold text-amber-700 flex items-center gap-1.5">
-              <span className="size-4 rounded-full bg-amber-500 text-white flex items-center justify-center text-[9px] font-mono font-bold shadow-2xs">
+            <span className="font-bold text-[var(--smriti-saffron)] flex items-center gap-1.5">
+              <span className="size-4 rounded-full bg-[var(--smriti-saffron)] text-white flex items-center justify-center text-[9px] font-mono font-bold">
                 A
               </span>
               Start Point
             </span>
-            <span className="font-mono font-bold text-slate-900 bg-white px-1.5 py-0.5 rounded border border-slate-200/80 text-[11px] shadow-2xs">
+            <span className="font-mono font-bold text-[var(--smriti-ink)] bg-[var(--smriti-surface)] px-1.5 py-0.5 rounded border border-[var(--smriti-border)] text-[11px] tabular-nums">
               {formatDuration(startSec)}
             </span>
           </div>
 
-          <div className="flex items-center justify-between gap-1 bg-white p-0.5 rounded-lg border border-slate-200/90 shadow-2xs">
+          <div className="flex items-center justify-between gap-1 bg-[var(--smriti-surface)] p-0.5 rounded-lg border border-[var(--smriti-border)]">
             <button
               type="button"
               onClick={() => nudgeStart(-1)}
-              className="flex-1 py-1 px-1 rounded-md hover:bg-slate-100 text-slate-700 text-[10px] font-mono font-bold active:scale-95 transition-all cursor-pointer text-center"
+              className="flex-1 py-1 px-1 rounded-md hover:bg-[var(--smriti-surface-subtle)] text-[var(--smriti-ink)] text-[10px] font-mono font-bold active:scale-95 transition-micro cursor-pointer text-center"
               title="Nudge Point A backward 1s"
             >
               -1s
@@ -185,7 +191,7 @@ export const LoopIntervalSelector: React.FC<LoopIntervalSelectorProps> = ({
                 setStartSec(cur);
                 if (activeLoop?.enabled) onSetLoop(cur, endSec);
               }}
-              className="flex-1 py-1 px-1 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200/70 text-[10px] font-mono font-bold active:scale-95 transition-all cursor-pointer text-center shadow-2xs"
+              className="flex-1 py-1 px-1 rounded-md bg-[var(--smriti-saffron)]/12 hover:bg-[var(--smriti-saffron)]/20 text-[var(--smriti-saffron)] border border-[var(--smriti-saffron)]/30 text-[10px] font-mono font-bold active:scale-95 transition-micro cursor-pointer text-center"
               title="Set Point A to current playback time"
             >
               Now
@@ -193,7 +199,7 @@ export const LoopIntervalSelector: React.FC<LoopIntervalSelectorProps> = ({
             <button
               type="button"
               onClick={() => nudgeStart(1)}
-              className="flex-1 py-1 px-1 rounded-md hover:bg-slate-100 text-slate-700 text-[10px] font-mono font-bold active:scale-95 transition-all cursor-pointer text-center"
+              className="flex-1 py-1 px-1 rounded-md hover:bg-[var(--smriti-surface-subtle)] text-[var(--smriti-ink)] text-[10px] font-mono font-bold active:scale-95 transition-micro cursor-pointer text-center"
               title="Nudge Point A forward 1s"
             >
               +1s
@@ -202,24 +208,24 @@ export const LoopIntervalSelector: React.FC<LoopIntervalSelectorProps> = ({
         </div>
 
         {/* Point B Controls */}
-        <div className="bg-slate-50/80 p-2.5 rounded-xl border border-slate-200/90 shadow-2xs space-y-1.5">
+        <div className="bg-[var(--smriti-surface-subtle)] p-2.5 rounded-xl border border-[var(--smriti-border)] space-y-1.5">
           <div className="flex items-center justify-between text-[11px]">
-            <span className="font-bold text-amber-700 flex items-center gap-1.5">
-              <span className="size-4 rounded-full bg-amber-500 text-white flex items-center justify-center text-[9px] font-mono font-bold shadow-2xs">
+            <span className="font-bold text-[var(--smriti-saffron)] flex items-center gap-1.5">
+              <span className="size-4 rounded-full bg-[var(--smriti-saffron)] text-white flex items-center justify-center text-[9px] font-mono font-bold">
                 B
               </span>
               End Point
             </span>
-            <span className="font-mono font-bold text-slate-900 bg-white px-1.5 py-0.5 rounded border border-slate-200/80 text-[11px] shadow-2xs">
+            <span className="font-mono font-bold text-[var(--smriti-ink)] bg-[var(--smriti-surface)] px-1.5 py-0.5 rounded border border-[var(--smriti-border)] text-[11px] tabular-nums">
               {formatDuration(endSec)}
             </span>
           </div>
 
-          <div className="flex items-center justify-between gap-1 bg-white p-0.5 rounded-lg border border-slate-200/90 shadow-2xs">
+          <div className="flex items-center justify-between gap-1 bg-[var(--smriti-surface)] p-0.5 rounded-lg border border-[var(--smriti-border)]">
             <button
               type="button"
               onClick={() => nudgeEnd(-1)}
-              className="flex-1 py-1 px-1 rounded-md hover:bg-slate-100 text-slate-700 text-[10px] font-mono font-bold active:scale-95 transition-all cursor-pointer text-center"
+              className="flex-1 py-1 px-1 rounded-md hover:bg-[var(--smriti-surface-subtle)] text-[var(--smriti-ink)] text-[10px] font-mono font-bold active:scale-95 transition-micro cursor-pointer text-center"
               title="Nudge Point B backward 1s"
             >
               -1s
@@ -231,7 +237,7 @@ export const LoopIntervalSelector: React.FC<LoopIntervalSelectorProps> = ({
                 setEndSec(cur);
                 if (activeLoop?.enabled) onSetLoop(startSec, cur);
               }}
-              className="flex-1 py-1 px-1 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200/70 text-[10px] font-mono font-bold active:scale-95 transition-all cursor-pointer text-center shadow-2xs"
+              className="flex-1 py-1 px-1 rounded-md bg-[var(--smriti-saffron)]/12 hover:bg-[var(--smriti-saffron)]/20 text-[var(--smriti-saffron)] border border-[var(--smriti-saffron)]/30 text-[10px] font-mono font-bold active:scale-95 transition-micro cursor-pointer text-center"
               title="Set Point B to current playback time"
             >
               Now
@@ -239,7 +245,7 @@ export const LoopIntervalSelector: React.FC<LoopIntervalSelectorProps> = ({
             <button
               type="button"
               onClick={() => nudgeEnd(1)}
-              className="flex-1 py-1 px-1 rounded-md hover:bg-slate-100 text-slate-700 text-[10px] font-mono font-bold active:scale-95 transition-all cursor-pointer text-center"
+              className="flex-1 py-1 px-1 rounded-md hover:bg-[var(--smriti-surface-subtle)] text-[var(--smriti-ink)] text-[10px] font-mono font-bold active:scale-95 transition-micro cursor-pointer text-center"
               title="Nudge Point B forward 1s"
             >
               +1s
@@ -251,10 +257,10 @@ export const LoopIntervalSelector: React.FC<LoopIntervalSelectorProps> = ({
       {/* 3. Sleek Quick Interval Presets */}
       <div className="space-y-1.5 pt-0.5">
         <div className="flex items-center justify-between px-0.5">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--smriti-ink-muted)]">
             Quick Interval Presets
           </span>
-          <span className="text-[10px] font-mono text-slate-400">from current time</span>
+          <span className="text-[10px] font-mono text-[var(--smriti-ink-muted)]">from current time</span>
         </div>
         <div className="grid grid-cols-4 gap-1.5">
           {[
@@ -267,7 +273,7 @@ export const LoopIntervalSelector: React.FC<LoopIntervalSelectorProps> = ({
               key={preset.len}
               type="button"
               onClick={() => applyPreset(preset.len)}
-              className="py-1.5 px-1 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200/90 hover:border-amber-300 text-[10px] font-mono font-bold transition-all active:scale-95 cursor-pointer text-center shadow-2xs"
+              className="py-1.5 px-1 rounded-xl bg-[var(--smriti-surface)] hover:bg-[var(--smriti-surface-subtle)] text-[var(--smriti-ink)] border border-[var(--smriti-border)] hover:border-[var(--smriti-saffron)] text-[10px] font-mono font-bold transition-micro active:scale-95 cursor-pointer text-center"
             >
               {preset.label}
             </button>
@@ -280,10 +286,10 @@ export const LoopIntervalSelector: React.FC<LoopIntervalSelectorProps> = ({
         <button
           type="button"
           onClick={handleActivateOrToggle}
-          className={`flex-1 py-2.5 px-3 rounded-2xl text-xs font-bold transition-all active:scale-[0.98] shadow-sm flex items-center justify-center gap-2 cursor-pointer ${
+          className={`flex-1 py-2.5 px-3 rounded-2xl text-xs font-bold transition-micro active:scale-[0.98] shadow-sm flex items-center justify-center gap-2 cursor-pointer ${
             activeLoop?.enabled
-              ? 'bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white font-extrabold shadow-amber-500/25 ring-2 ring-amber-400/40'
-              : 'bg-slate-900 hover:bg-slate-800 text-white font-extrabold shadow-slate-900/15'
+              ? 'bg-[var(--smriti-saffron)] text-white font-extrabold ring-2 ring-[var(--smriti-saffron)]/35'
+              : 'bg-[var(--smriti-brand)] text-[var(--smriti-brand-ink)] font-extrabold'
           }`}
         >
           {activeLoop?.enabled ? (
@@ -303,7 +309,7 @@ export const LoopIntervalSelector: React.FC<LoopIntervalSelectorProps> = ({
           <button
             type="button"
             onClick={onClearLoop}
-            className="py-2.5 px-3 rounded-2xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition-all active:scale-95 cursor-pointer shadow-2xs"
+            className="py-2.5 px-3 rounded-2xl bg-[var(--smriti-rose)]/10 hover:bg-[var(--smriti-rose)]/20 text-[var(--smriti-rose)] border border-[var(--smriti-rose)]/30 text-xs font-bold transition-micro active:scale-95 cursor-pointer"
             title="Clear repeat loop"
           >
             Clear

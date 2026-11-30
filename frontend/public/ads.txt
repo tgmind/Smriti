@@ -1,0 +1,4 @@
+# SMRITI Pre-Arranged AdSense Authorized Digital Sellers Placeholder
+# Once your Google AdSense publisher account is approved, replace pub-0000000000000000 below
+# with your real Publisher ID (keep the format exact):
+# google.com, pub-XXXXXXXXXXXXXXXX, DIRECT, f08c47fec0942fa0

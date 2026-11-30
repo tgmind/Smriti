@@ -1,6 +1,15 @@
-import { AudioItem, StorageOverview } from '../types';
+import {
+  AudioEffectsSettings,
+  AudioItem,
+  NoiseReductionLevel,
+  StorageOverview
+} from '../types';
 import { audioStorage } from './audioStorage';
+import { blobUrlRegistry } from './blobUrlRegistry';
 import { googleDriveService } from './googleDrive';
+import { dataUsageService } from './dataUsageService';
+import { WebPlaybackDspChain } from './audioPostProcessor';
+import { webAudioRecorder } from './webAudioRecorder';
 
 export type NativeEventCallback = (eventName: string, data: any) => void;
 
@@ -12,12 +21,20 @@ interface ISmritiBridgeNative {
   resumeAudio(): void;
   seekAudio(positionMs: number): void;
   setPlaybackSpeed(speed: number): void;
+  setABLoop?(enabled: boolean, startMs: number, endMs: number): void;
+  setAudioEffects?(effectsJson: string): void;
+  setCacheLimitMb?(limitMb: number): void;
+  getMobileDataUsage?(): string;
+  resetMobileDataCycle?(): void;
+  recordDataTransferBytes?(direction: string, networkType: string, bytes: number, savedBytes: number): void;
   startRecording(): void;
+  startRecordingWithOptions?(optionsJson: string): void;
   pauseRecording(): void;
   resumeRecording(): void;
   stopRecording(): void;
   downloadForOffline(audioJson: string): void;
   removeOfflineDownload(audioId: string): void;
+  getOfflineDownloads?(): string;
   getStorageInformation(): string;
   clearTemporaryCache(): void;
   purgeAllLocalData(): void;
@@ -27,6 +44,15 @@ interface ISmritiBridgeNative {
   exitApp?(): void;
   shareText?(title: string, text: string): void;
   recordVerifiedFullPlay?(audioId: string, durationSeconds: number, speed: number): void;
+  syncAuthTokens?(tokensJson: string): void;
+  getPendingPlaybackEvents?(): string;
+  markPlaybackEventsSynced?(idsJson: string): void;
+  requestGoogleAuthCode?(): string | void;
+  // Pre-arranged AdMob Bridge APIs
+  isAdsConfigured?(): boolean;
+  showBannerAd?(placement: string, rectJson: string): void;
+  hideBannerAd?(placement: string): void;
+  showRewardedAd?(requestId: string): void;
 }
 
 declare global {
@@ -40,11 +66,8 @@ declare global {
 class BridgeManager {
   private listeners: Set<NativeEventCallback> = new Set();
   private browserAudio: HTMLAudioElement | null = null;
-  private mediaRecorder: MediaRecorder | null = null;
-  private audioChunks: Blob[] = [];
-  private audioContext: AudioContext | null = null;
-  private analyser: AnalyserNode | null = null;
-  private animFrameId: number | null = null;
+  private playbackDspChain = new WebPlaybackDspChain();
+  private activeAudioEffects: AudioEffectsSettings | undefined;
   private speechUtterance: SpeechSynthesisUtterance | null = null;
   private isSpeakingSpeech: boolean = false;
   private speechPositionSeconds: number = 0;
@@ -223,8 +246,12 @@ class BridgeManager {
     try {
       const localBlob = await audioStorage.getAudioBlob(audio.id);
       if (localBlob && localBlob.size > 0) {
-        const blobUrl = URL.createObjectURL(localBlob);
+        if (audio.google_drive_file_id) {
+          dataUsageService.recordCacheHitSaved(audio.file_size_bytes || localBlob.size);
+        }
+        const blobUrl = blobUrlRegistry.register(audio.id, localBlob);
         this.browserAudio.src = blobUrl;
+        this.playbackDspChain.applySettings(this.browserAudio, this.activeAudioEffects);
         this.browserAudio.playbackRate = speed;
         await this.browserAudio.play();
         return;
@@ -233,16 +260,20 @@ class BridgeManager {
       console.warn('[Bridge] IndexedDB audio fetch check note:', e);
     }
 
-    // 2. FETCH DIRECTLY FROM SOVEREIGN GOOGLE DRIVE IF NOT IN CACHE
+    // 2. FETCH DIRECTLY FROM SOVEREIGN GOOGLE DRIVE IF NOT IN CACHE (SINGLE FILE ONLY)
     if (audio.google_drive_file_id && googleDriveService.isConnected()) {
       try {
         this.emit('playbackLoading', { audioId: audio.id, status: 'downloading_from_drive' });
-        const driveBlob = await googleDriveService.downloadAudio(audio.google_drive_file_id);
+        const driveBlob = await googleDriveService.downloadAudio(audio.google_drive_file_id, audio.title);
         if (driveBlob && driveBlob.size > 0) {
-          // Read user cache limit setting (or fallback to 500 MB)
-          let cacheLimitMb = 500;
+          // Read user cache limit setting (or fallback to 250 MB)
+          let cacheLimitMb = 250;
           try {
-            const raw = localStorage.getItem('smriti_settings');
+            const uid = localStorage.getItem('smriti_active_uid') || 'guest';
+            const raw =
+              localStorage.getItem(`smriti_settings_${uid}`) ||
+              localStorage.getItem('smriti_settings') ||
+              localStorage.getItem('smriti_user_settings');
             if (raw) {
               const parsed = JSON.parse(raw);
               if (parsed.cache_limit_mb && Number.isFinite(parsed.cache_limit_mb)) {
@@ -254,12 +285,14 @@ class BridgeManager {
           // Enforce smart LRU eviction before saving new blob
           await audioStorage.enforceLRUEviction(cacheLimitMb, driveBlob.size);
 
-          // Cache in IndexedDB for immediate offline access
+          // Cache single file in IndexedDB for zero-data repeat plays
           await audioStorage.saveAudioBlob(audio.id, driveBlob, {
             isPinned: Boolean(audio.is_downloaded_offline)
           });
-          const blobUrl = URL.createObjectURL(driveBlob);
+          this.emit('audioCached', { audioId: audio.id, bytes: driveBlob.size });
+          const blobUrl = blobUrlRegistry.register(audio.id, driveBlob);
           this.browserAudio.src = blobUrl;
+          this.playbackDspChain.applySettings(this.browserAudio, this.activeAudioEffects);
           this.browserAudio.playbackRate = speed;
           await this.browserAudio.play();
           return;
@@ -433,158 +466,106 @@ class BridgeManager {
     }
   }
 
-  // RECORDING ACTIONS WITH REAL-TIME DSP NOISE SUPPRESSION //
-
-  public async startRecording(options: {
-    enableNoiseSuppression?: boolean;
-    recordingMode?: 'standard' | 'lecture';
-  } = { enableNoiseSuppression: true, recordingMode: 'standard' }): Promise<boolean> {
-    if (this.isNativeApp() && window.SmritiBridge) {
-      window.SmritiBridge.startRecording();
-      return true;
-    }
-
-    try {
-      // 1. Request microphone with hardware acoustic echo cancellation & noise suppression
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          noiseSuppression: options.enableNoiseSuppression !== false,
-          echoCancellation: options.enableNoiseSuppression !== false,
-          autoGainControl: options.enableNoiseSuppression !== false,
-          channelCount: 1,
-          sampleRate: 44100
-        }
-      });
-
-      this.audioChunks = [];
-      this.audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
-      const source = this.audioContext.createMediaStreamSource(stream);
-
-      // 2. Hardware / Software DSP Filtering Pipeline
-      let recordDestinationStream = stream;
-
-      if (options.enableNoiseSuppression !== false && this.audioContext.createMediaStreamDestination) {
-        const destination = this.audioContext.createMediaStreamDestination();
-
-        // 2a. High-Pass Filter: Eliminates sub-85Hz (or 100Hz in lecture mode) rumble & vibrations
-        const highPass = this.audioContext.createBiquadFilter();
-        highPass.type = 'highpass';
-        highPass.frequency.setValueAtTime(
-          options.recordingMode === 'lecture' ? 100 : 85,
-          this.audioContext.currentTime
+  public setAudioEffects(effects?: AudioEffectsSettings) {
+    this.activeAudioEffects = effects;
+    if (this.isNativeApp() && window.SmritiBridge?.setAudioEffects) {
+      try {
+        window.SmritiBridge.setAudioEffects(
+          JSON.stringify({
+            eqPreset: effects?.eqPreset || 'voice_clarity',
+            skipSilence: Boolean(effects?.skipSilence),
+            loudnessBoost: Boolean(effects?.loudnessBoost),
+          })
         );
-        highPass.Q.setValueAtTime(0.7, this.audioContext.currentTime);
-
-        // 2b. Twin Notch Filters: Eliminates 50Hz and 60Hz AC electrical hum
-        const notch50 = this.audioContext.createBiquadFilter();
-        notch50.type = 'notch';
-        notch50.frequency.setValueAtTime(50, this.audioContext.currentTime);
-        notch50.Q.setValueAtTime(4.0, this.audioContext.currentTime);
-
-        const notch60 = this.audioContext.createBiquadFilter();
-        notch60.type = 'notch';
-        notch60.frequency.setValueAtTime(60, this.audioContext.currentTime);
-        notch60.Q.setValueAtTime(4.0, this.audioContext.currentTime);
-
-        // 2c. Gentle De-Esser / High-Shelf: Tames harsh sibilance at 9.5 kHz
-        const deEsser = this.audioContext.createBiquadFilter();
-        deEsser.type = 'highshelf';
-        deEsser.frequency.setValueAtTime(9500, this.audioContext.currentTime);
-        deEsser.gain.setValueAtTime(-3, this.audioContext.currentTime);
-
-        // 2d. Speech Dynamic Compressor: Level out speech and suppress background noise floor
-        const compressor = this.audioContext.createDynamicsCompressor();
-        compressor.threshold.setValueAtTime(
-          options.recordingMode === 'lecture' ? -28 : -24,
-          this.audioContext.currentTime
-        );
-        compressor.knee.setValueAtTime(12, this.audioContext.currentTime);
-        compressor.ratio.setValueAtTime(
-          options.recordingMode === 'lecture' ? 4.5 : 3.5,
-          this.audioContext.currentTime
-        );
-        compressor.attack.setValueAtTime(0.003, this.audioContext.currentTime);
-        compressor.release.setValueAtTime(0.25, this.audioContext.currentTime);
-
-        // Connect chain: source -> highPass -> notch50 -> notch60 -> deEsser -> compressor -> destination
-        source.connect(highPass);
-        highPass.connect(notch50);
-        notch50.connect(notch60);
-        notch60.connect(deEsser);
-        deEsser.connect(compressor);
-        compressor.connect(destination);
-
-        recordDestinationStream = destination.stream;
+      } catch {
+        // Ignore bridge errors on older APKs
       }
+      return;
+    }
+    this.playbackDspChain.applySettings(this.browserAudio, effects);
+  }
 
-      // 3. Setup Analyser for real-time waveform visualization
-      this.analyser = this.audioContext.createAnalyser();
-      this.analyser.fftSize = 64;
-      source.connect(this.analyser);
-
-      const bufferLength = this.analyser.frequencyBinCount;
-      const dataArray = new Uint8Array(bufferLength);
-
-      const sampleLiveWaveform = () => {
-        if (!this.analyser) return;
-        this.analyser.getByteFrequencyData(dataArray);
-        let sum = 0;
-        for (let i = 0; i < bufferLength; i++) {
-          sum += dataArray[i];
-        }
-        const average = sum / bufferLength;
-        const normalizedDb = Math.min(100, Math.round((average / 255) * 100));
-        this.emit('recordingAmplitudeSample', { amplitude: normalizedDb });
-        this.animFrameId = requestAnimationFrame(sampleLiveWaveform);
-      };
-
-      // 4. Initialize MediaRecorder with preferred voice codec
-      const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
-        ? 'audio/webm;codecs=opus'
-        : MediaRecorder.isTypeSupported('audio/mp4')
-        ? 'audio/mp4'
-        : '';
-
-      this.mediaRecorder = mimeType
-        ? new MediaRecorder(recordDestinationStream, { mimeType })
-        : new MediaRecorder(recordDestinationStream);
-
-      this.mediaRecorder.ondataavailable = (e) => {
-        if (e.data.size > 0) this.audioChunks.push(e.data);
-      };
-
-      this.mediaRecorder.onstop = () => {
-        if (this.animFrameId) cancelAnimationFrame(this.animFrameId);
-        const finalType = mimeType || 'audio/webm';
-        const blob = new Blob(this.audioChunks, { type: finalType });
-        const url = URL.createObjectURL(blob);
-
-        this.emit('recordingCompleted', {
-          fileUri: url,
-          durationSeconds: 0,
-          blob
-        });
-
-        stream.getTracks().forEach(t => t.stop());
-        recordDestinationStream.getTracks().forEach(t => t.stop());
-      };
-
-      this.mediaRecorder.start(250);
-      sampleLiveWaveform();
-      return true;
-    } catch (err) {
-      console.error('[Web Audio] Microphone permission or recording error:', err);
-      return false;
+  public setCacheLimitMb(limitMb: number) {
+    if (!Number.isFinite(limitMb) || limitMb <= 0) return;
+    if (this.isNativeApp() && window.SmritiBridge?.setCacheLimitMb) {
+      try {
+        window.SmritiBridge.setCacheLimitMb(Math.round(limitMb));
+      } catch {
+        // Ignore bridge errors on older APKs
+      }
     }
   }
 
-  public stopRecording() {
+  // RECORDING ACTIONS DELEGATED TO WEBAUDIORECORDER / NATIVE AUDIORECORD+DSP //
+
+  public async startRecording(options: {
+    enableNoiseSuppression?: boolean;
+    noiseReductionLevel?: NoiseReductionLevel;
+    normalizeLoudnessOnStop?: boolean;
+    recordingMode?: 'standard' | 'lecture' | 'voice' | 'music';
+  } = { enableNoiseSuppression: true, recordingMode: 'standard' }): Promise<boolean> {
+    if (this.isNativeApp() && window.SmritiBridge) {
+      if (typeof window.SmritiBridge.startRecordingWithOptions === 'function') {
+        window.SmritiBridge.startRecordingWithOptions(
+          JSON.stringify({
+            mode: options.recordingMode === 'standard' ? 'voice' : (options.recordingMode || 'voice'),
+            noiseReductionLevel: options.noiseReductionLevel || 'balanced',
+            enableNoiseSuppression: options.enableNoiseSuppression !== false,
+          })
+        );
+      } else {
+        window.SmritiBridge.startRecording();
+      }
+      return true;
+    }
+
+    return webAudioRecorder.start({
+      enableNoiseSuppression: options.enableNoiseSuppression,
+      noiseReductionLevel: options.noiseReductionLevel,
+      normalizeLoudnessOnStop: options.normalizeLoudnessOnStop,
+      recordingMode: options.recordingMode,
+      onAmplitudeSample: (amplitude) => {
+        this.emit('recordingAmplitudeSample', { amplitude });
+      },
+      onError: (err) => {
+        this.emit('recordingError', { message: err.message });
+      },
+    });
+  }
+
+  public pauseRecording(): boolean {
+    if (this.isNativeApp() && window.SmritiBridge?.pauseRecording) {
+      window.SmritiBridge.pauseRecording();
+      return true;
+    }
+    return webAudioRecorder.pause();
+  }
+
+  public resumeRecording(): boolean {
+    if (this.isNativeApp() && window.SmritiBridge?.resumeRecording) {
+      window.SmritiBridge.resumeRecording();
+      return true;
+    }
+    return webAudioRecorder.resume();
+  }
+
+  public async stopRecording(): Promise<void> {
     if (this.isNativeApp() && window.SmritiBridge) {
       window.SmritiBridge.stopRecording();
       return;
     }
-    if (this.mediaRecorder && this.mediaRecorder.state !== 'inactive') {
-      this.mediaRecorder.stop();
+    try {
+      const result = await webAudioRecorder.stop();
+      const url = URL.createObjectURL(result.blob);
+      this.emit('recordingCompleted', {
+        fileUri: url,
+        durationSeconds: result.durationSeconds,
+        peaks: result.peaks,
+        mimeType: result.mimeType,
+        blob: result.blob,
+      });
+    } catch (err: any) {
+      console.warn('[Bridge] Web recording stop notice:', err);
     }
   }
 
@@ -625,12 +606,33 @@ class BridgeManager {
       }
     } catch {}
 
+    let availableDeviceBytes: number | undefined;
+    let totalDeviceBytes: number | undefined;
+    let isLowEndDevice = false;
+    let recommendedCacheLimitMb = 250;
+
+    try {
+      const cap = await audioStorage.estimateDeviceCapacity();
+      if (cap) {
+        availableDeviceBytes = cap.quotaBytes ? Math.max(0, cap.quotaBytes - cap.usageBytes) : undefined;
+        totalDeviceBytes = cap.quotaBytes;
+        isLowEndDevice = Boolean(cap.isConstrainedDevice);
+        recommendedCacheLimitMb = cap.recommendedCacheLimitMb ?? cap.optimalCacheLimitMB ?? 250;
+      }
+    } catch {
+      // Ignore capacity probe errors in headless envs
+    }
+
     const info: StorageOverview = {
       cachedAudioBytes,
       explicitDownloadsBytes,
       metadataDbBytes,
       pendingSyncCount: 0,
-      googleDriveUsedBytes: 0
+      googleDriveUsedBytes: 0,
+      availableDeviceBytes,
+      totalDeviceBytes,
+      isLowEndDevice,
+      recommendedCacheLimitMb
     };
 
     this.cachedStorageInfo = info;
@@ -686,7 +688,8 @@ class BridgeManager {
       }
     }
 
-    // 2. Stop browser audio
+    // 2. Stop browser audio and revoke managed Blob URLs
+    blobUrlRegistry.revokeAll();
     if (this.browserAudio) {
       try {
         this.browserAudio.pause();
@@ -792,6 +795,150 @@ class BridgeManager {
         // ignore
       }
     }
+  }
+
+  public setABLoop(enabled: boolean, startSeconds: number, endSeconds: number): void {
+    if (this.isNativeApp() && window.SmritiBridge?.setABLoop) {
+      try {
+        window.SmritiBridge.setABLoop(
+          enabled,
+          Math.max(0, Math.round(startSeconds * 1000)),
+          Math.max(0, Math.round(endSeconds * 1000))
+        );
+      } catch (e) {
+        console.warn('[Bridge] Native setABLoop error:', e);
+      }
+    }
+  }
+
+  public getOfflineDownloads(): string[] {
+    if (this.isNativeApp() && window.SmritiBridge?.getOfflineDownloads) {
+      try {
+        const raw = window.SmritiBridge.getOfflineDownloads();
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    }
+    return [];
+  }
+
+  public syncAuthTokens(payload: {
+    driveAccessToken?: string;
+    supabaseJwt?: string;
+    userId?: string;
+  }): void {
+    if (this.isNativeApp() && window.SmritiBridge?.syncAuthTokens) {
+      try {
+        window.SmritiBridge.syncAuthTokens(JSON.stringify(payload));
+      } catch (e) {
+        console.warn('[Bridge] Native syncAuthTokens error:', e);
+      }
+    }
+  }
+
+  public getPendingPlaybackEvents(): Array<any> {
+    if (this.isNativeApp() && window.SmritiBridge?.getPendingPlaybackEvents) {
+      try {
+        const raw = window.SmritiBridge.getPendingPlaybackEvents();
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    }
+    return [];
+  }
+
+  public markPlaybackEventsSynced(eventIds: string[]): void {
+    if (this.isNativeApp() && window.SmritiBridge?.markPlaybackEventsSynced && eventIds.length > 0) {
+      try {
+        window.SmritiBridge.markPlaybackEventsSynced(JSON.stringify(eventIds));
+      } catch (e) {
+        console.warn('[Bridge] Native markPlaybackEventsSynced error:', e);
+      }
+    }
+  }
+
+  public requestNativeGoogleAuthCode(): boolean {
+    if (this.isNativeApp() && window.SmritiBridge?.requestGoogleAuthCode) {
+      try {
+        window.SmritiBridge.requestGoogleAuthCode();
+        return true;
+      } catch (e) {
+        console.warn('[Bridge] Native requestGoogleAuthCode error:', e);
+      }
+    }
+    return false;
+  }
+
+  public hasAdBridgeSupport(): boolean {
+    return this.isNativeApp() && typeof window.SmritiBridge?.showBannerAd === 'function';
+  }
+
+  public isNativeAdsConfigured(): boolean {
+    if (this.isNativeApp() && typeof window.SmritiBridge?.isAdsConfigured === 'function') {
+      try {
+        return Boolean(window.SmritiBridge.isAdsConfigured());
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  }
+
+  public showBannerAd(
+    placement: string,
+    rect: { left: number; top: number; width: number; height: number }
+  ): void {
+    if (this.isNativeApp() && window.SmritiBridge?.showBannerAd) {
+      try {
+        window.SmritiBridge.showBannerAd(placement, JSON.stringify(rect));
+      } catch (e) {
+        console.warn('[Bridge] Native showBannerAd error:', e);
+      }
+    }
+  }
+
+  public hideBannerAd(placement: string): void {
+    if (this.isNativeApp() && window.SmritiBridge?.hideBannerAd) {
+      try {
+        window.SmritiBridge.hideBannerAd(placement);
+      } catch (e) {
+        console.warn('[Bridge] Native hideBannerAd error:', e);
+      }
+    }
+  }
+
+  public showRewardedAd(): Promise<{ rewarded: boolean; error?: string }> {
+    if (!this.isNativeApp() || !window.SmritiBridge?.showRewardedAd) {
+      return Promise.resolve({ rewarded: false, error: 'AdMob not available on this device.' });
+    }
+
+    const requestId = `rew_${Date.now()}`;
+    return new Promise((resolve) => {
+      const timeout = setTimeout(() => {
+        unsub();
+        resolve({ rewarded: false, error: 'Rewarded ad timed out.' });
+      }, 60_000);
+
+      const unsub = this.subscribe((eventName, data) => {
+        if (eventName === 'onAdRewardEarned' && data?.requestId === requestId) {
+          clearTimeout(timeout);
+          unsub();
+          resolve({ rewarded: Boolean(data?.rewarded), error: data?.error });
+        }
+      });
+
+      try {
+        window.SmritiBridge!.showRewardedAd!(requestId);
+      } catch (err: any) {
+        clearTimeout(timeout);
+        unsub();
+        resolve({ rewarded: false, error: err?.message || 'Unable to launch ad.' });
+      }
+    });
   }
 }
 

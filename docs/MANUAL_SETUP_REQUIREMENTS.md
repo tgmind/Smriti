@@ -1,153 +1,106 @@
-# MANUAL SETUP REQUIREMENTS & OWNER GUIDE (UPDATED)
+# MANUAL SETUP REQUIREMENTS & OWNER GUIDE
 
-**Product:** SMRITI — Audio Learning & Spaced Repetition Platform  
-**Target Audience:** Product Owner (No Coding Required)  
-**Backend Status:** **100% CONFIGURED & DEPLOYED AUTOMATICALLY**  
-**Cost:** $0.00 (Strictly Free-Tier — Zero Credit Card Required)  
-
----
-
-## 1. What Has Been Completed Automatically For You
-
-You do **NOT** need to create or configure a Supabase project or write any SQL. The entire backend has already been provisioned, connected, and verified:
-
-- [x] **Google OAuth Client ID Configured:**
-  - Client ID: `964954219665-jf8pdaq8n3aejm2hf45p68nmcmc710mb.apps.googleusercontent.com`
-  - Client secrets safely ignored from Git tracking.
-  - Linked in `frontend/.env` and compiled into web & Android bundles.
-- [x] **Supabase Credentials Loaded & Saved:**
-  - Project URL: `https://wppnfezoqpcgmowdkofp.supabase.co`
-  - Public Anon Key: `sb_publishable_Jv7t8irT0s7wTNheRXMUpQ_SrNOB-0n`
-  - Direct PostgreSQL Pooler: `db.wppnfezoqpcgmowdkofp.supabase.co:6543/postgres`
-- [x] **Full Production Database Migrations Applied:**
-  - All 15 relational tables created (`profiles`, `user_settings`, `subjects`, `collections`, `audio_items`, `playlists`, `playlist_items`, `playback_events`, `audio_statistics`, `daily_statistics`, `recall_assessments`, `revision_schedule`, `listening_sessions`, `user_devices`, `sync_state`).
-- [x] **User Tracking & Admin Remote Blocking Applied (Part 2):**
-  - Added `is_blocked`, `blocked_reason`, `role`, and `last_seen_at` columns to `public.profiles`.
-  - Automated `register_or_sync_student` and `check_user_status` RPC functions deployed directly to live PostgreSQL.
-  - Automatically synchronizes registered students into both `auth.users` and `public.profiles`.
-- [x] **Automated Inactivity Keepalive Deployed:**
-  - `.github/workflows/keepalive.yml` pings Supabase PostgREST and the `check_user_status` RPC every 2 days, preventing the 7-day inactivity pause.
-- [x] **PostgreSQL Row-Level Security (RLS) Active:** Every table is secured with tenant isolation policies (`auth.uid() = user_id`).
-- [x] **Automatic Student Provisioning Trigger:** New user registrations automatically initialize student profiles, default preferences, and 4 starter academic subjects (Physics, Chemistry, Biology, Mathematics).
-- [x] **Frontend Production Build Configured:** The web bundle has been recompiled with live Supabase credentials.
-- [x] **Android APK Built & Bundled:** `smriti-debug.apk` has been re-assembled with the live credentials and bundled assets.
+**Product:** SMRITI — Offline-First Audio Learning & Memory Reinforcement Platform  
+**Cost:** $0.00 (Free-Tier Stack — Zero Credit Card Required)  
+**Updated:** 2026-11-30  
 
 ---
 
-## 2. What Remains: Step-by-Step Manual Setup Checklist
+## 1. Environment & Provisioned Services Inventory
 
-Below are the **only 3 remaining manual steps** required to test on your phone and launch the web app.
+### Frontend Environment (`frontend/.env`)
+Required Vite environment variables (see [`frontend/.env.example`](file:///home/thoughtful/Documents/antigravity/brave-mendeleev/frontend/.env.example)):
+- `VITE_SUPABASE_URL`: Supabase Project URL (`https://<project-ref>.supabase.co`).
+- `VITE_SUPABASE_ANON_KEY`: Supabase public publishable/anon key (never bundle `service_role` keys in client code).
+- `VITE_GOOGLE_CLIENT_ID`: Google OAuth 2.0 Web Client ID (`*.apps.googleusercontent.com`).
+- `VITE_ENABLE_SUPABASE_GOOGLE_PKCE`: Set to `"true"` after enabling Google Provider in Supabase Auth URL/Provider settings (defaults to `"false"` so GIS fallback works without external redirect errors).
+- **Ad Monetization (Phase 3 Optional until AdSense/AdMob approval):**
+  - `VITE_ADSENSE_CLIENT`: Google AdSense Publisher ID (`ca-pub-...`) for Web & PWA.
+  - `VITE_ADSENSE_SLOT_PLAYER_COVER`: Slot ID for `FullScreenPlayer` `300×250` cover-space ad unit.
+  - `VITE_ADSENSE_SLOT_LIBRARY`: Slot ID for `LibraryTab` responsive leaderboard banner.
+  - `VITE_ADSENSE_SLOT_PROGRESS`: Slot ID for `ProgressTab` footer banner.
 
----
-
-### Step 1: Google Cloud & Drive OAuth 2.0 Setup
-**Timing:** `[REQUIRED FOR GOOGLE DRIVE AUDIO STORAGE]`  
-**Estimated Time:** ~3 minutes  
-**Cost:** $0.00 (Free Developer Console — No billing required)  
-
-Because audio files are saved directly in each student's personal Google Drive (saving you central storage bills), Google requires an OAuth Client ID so users can securely sign in with their Google accounts.
-
-1. **Open Google Cloud Console:**
-   - Go to [console.cloud.google.com](https://console.cloud.google.com) and log in with your Google account.
-2. **Create a Project:**
-   - In the top dropdown bar, click **New Project**.
-   - Project Name: `Smriti Audio Learning`.
-   - Click **Create**.
-3. **Enable Google Drive API:**
-   - In the top search bar, type `Google Drive API` and press Enter.
-   - Click on **Google Drive API** in the results, then click the blue **Enable** button.
-4. **Configure OAuth Consent Screen:**
-   - In the left sidebar, click **APIs & Services** > **OAuth consent screen**.
-   - Select **External** and click **Create**.
-   - **App name:** `SMRITI`.
-   - **User support email:** (Select your email address).
-   - **Developer contact information:** (Enter your email address).
-   - Click **Save and Continue**.
-   - Under **Scopes**, click **Add or Remove Scopes**. Search for and check:
-     `.../auth/drive.file` (This grants access ONLY to audio files created or opened by SMRITI).
-   - Click **Save and Continue**.
-   - Under **Test Users**, click **Add Users** and enter your personal email address so you can test it immediately. Click **Save and Continue**.
-5. **Create Credentials:**
-   - In the left menu, click **Credentials** > **Create Credentials** > **OAuth client ID**.
-   - **Application type:** Select **Web application**.
-   - **Name:** `SMRITI Web Client`.
-   - Under **Authorized JavaScript origins**, click **Add URI** and enter:
-     - `http://localhost:3000` (for local testing)
-     - `https://smriti.pages.dev` (or your future Cloudflare domain)
-   - Click **Create**.
-   - Copy the generated **Client ID** (it looks like `123456789-abcdefg.apps.googleusercontent.com`).
-   - Paste it into `frontend/.env` as `VITE_GOOGLE_CLIENT_ID=your-client-id`.
+### Security Hygiene Note
+- Ensure downloaded Google OAuth `client_secret_*.json` files are **not** stored inside the workspace directory (move them to a secure vault; they are ignored by `.gitignore`, but keeping them outside the project tree prevents accidental bundling or exposure).
 
 ---
 
-### Step 2: Install SMRITI on Your Android Phone
-**Timing:** `[READY TO TEST NOW]`  
-**Estimated Time:** ~1 minute  
+## 2. Google Cloud & Drive OAuth 2.0 Setup
 
-The Android application is completely built and ready in your workspace.
-
-1. **Locate the APK:**
-   - File path: [`./smriti-debug.apk`](file:///home/thoughtful/Documents/antigravity/brave-mendeleev/smriti-debug.apk) (15 MB).
-2. **Transfer to Your Phone:**
-   - Send the file to your phone via USB cable, Google Drive, or messaging.
-3. **Install:**
-   - Tap `smriti-debug.apk` on your phone.
-   - If prompted *"Install unknown apps"*, tap **Settings** and toggle **Allow from this source**.
-   - Tap **Install**.
-4. **Permissions:**
-   - When opened, allow **Microphone** (for recording study audio notes) and **Notifications** (for lock-screen audio controls and revision reminders).
-   - You can test audio playback, background operation, voice recording with noise reduction, and spaced repetition immediately!
+1. Open [console.cloud.google.com](https://console.cloud.google.com) and create/select project `Smriti Audio Learning`.
+2. Enable **Google Drive API**.
+3. Configure **OAuth consent screen** (`External`) & **Publish to `In Production`**:
+   - App name: `SMRITI`
+   - Scope: `https://www.googleapis.com/auth/drive.file`, `userinfo.profile`, `userinfo.email`.
+   - **Critical:** Publish the OAuth Consent Screen from **`Testing`** to **`In Production`**. In `Testing` mode, Google forcibly expires all refresh tokens after **7 days**. Because SMRITI uses only the non-sensitive `drive.file` scope (not full-Drive access), production verification does **not** require a paid CASA security audit.
+4. Create **OAuth Client IDs**:
+   - **Web application Client ID** (Web, PWA & Supabase Auth):
+     - **Authorized JavaScript origins:** `http://localhost:3000`, `https://smriti.pages.dev`, `https://appassets.androidplatform.net`
+     - **Authorized redirect URIs:** `https://<project-ref>.supabase.co/auth/v1/callback`
+   - **Android Client ID** (Native Android `CredentialManager` / `AuthorizationClient` in Upgrade Phase 1/5):
+     - Package name: `com.smriti.app`
+     - SHA-1 fingerprints of debug and release keystores.
 
 ---
 
-### Step 3: Deploy Frontend to Cloudflare Pages (Optional Web Launch)
-**Timing:** `[WHEN YOU WANT THE WEB VERSION LIVE GLOBALLY]`  
-**Estimated Time:** ~2 minutes  
-**Cost:** $0.00 (Cloudflare Pages Free Tier — Unlimited bandwidth)  
+## 3. Supabase Project Setup & Upgrade Prerequisites
 
-1. Push your SMRITI workspace to your free GitHub account repository.
-2. Log in to [Cloudflare Dashboard](https://dash.cloudflare.com).
-3. Click **Workers & Pages** > **Create application** > **Pages** > **Connect to Git**.
-4. Select your GitHub repository (`smriti`).
-5. Configure Build Settings:
-   - **Framework preset:** `Vite`
-   - **Build command:** `npm run build`
-   - **Build output directory:** `dist`
-   - **Root directory:** `frontend`
-6. Under **Environment variables (advanced)**, add:
-   - `VITE_SUPABASE_URL`: `https://wppnfezoqpcgmowdkofp.supabase.co`
-   - `VITE_SUPABASE_ANON_KEY`: `sb_publishable_Jv7t8irT0s7wTNheRXMUpQ_SrNOB-0n`
-   - `VITE_GOOGLE_CLIENT_ID`: (Your Google Client ID from Step 1)
-7. Click **Save and Deploy**. Your web platform will be live at `https://smriti.pages.dev`!
+### Already Applied (`v1.2.0`)
+- All 3 migrations in [`supabase/migrations/`](file:///home/thoughtful/Documents/antigravity/brave-mendeleev/supabase/migrations) (`20261111000001`, `20261118000001`, `20261119000001`).
+- Automated 2-day keepalive via [`.github/workflows/keepalive.yml`](file:///home/thoughtful/Documents/antigravity/brave-mendeleev/.github/workflows/keepalive.yml).
+
+### Required Manual Steps for Major Upgrade (`v2.0.0` / `v2.1.0`)
+1. **Apply Database Migrations (`20261130000001` & `20261130000002`):**
+   - Run `supabase db push` (or run both [`supabase/migrations/20261130000001_harden_auth_and_rpcs.sql`](file:///home/thoughtful/Documents/antigravity/brave-mendeleev/supabase/migrations/20261130000001_harden_auth_and_rpcs.sql) and [`supabase/migrations/20261130000002_oneui_audio_preferences.sql`](file:///home/thoughtful/Documents/antigravity/brave-mendeleev/supabase/migrations/20261130000002_oneui_audio_preferences.sql) in the Supabase Dashboard SQL Editor).
+   - `20261130000001` locks down legacy unauthenticated RPCs (`register_or_sync_student`, `check_user_status`), creates `private.user_drive_tokens`, adds privilege-escalation protection on `profiles`, adds JWT-scoped RPCs (`sync_my_profile`, `check_my_status`, `rpc_record_verified_listen`, `rpc_submit_recall_review`, `rpc_bootstrap_user_workspace`), and adds PII-free `rpc_health_ping`.
+   - `20261130000002` adds `show_mobile_data_meter` and `audio_effects` JSONB columns to `user_settings`, plus `bookmarks` and `last_listened_at` columns to `audio_items`.
+2. **Deploy Supabase Edge Functions (Zero-Secret Client Drive Vault):**
+   - Deploy the 3 Edge Functions in [`supabase/functions/`](file:///home/thoughtful/Documents/antigravity/brave-mendeleev/supabase/functions):
+     - `supabase functions deploy drive-token-store --no-verify-jwt`
+     - `supabase functions deploy drive-token-refresh --no-verify-jwt`
+     - `supabase functions deploy drive-token-revoke --no-verify-jwt`
+3. **Enable Google Provider in Supabase Auth:**
+   - Open Supabase Dashboard > **Authentication** > **Providers** > **Google**.
+   - Enable Google provider and paste your Web OAuth **Client ID** and **Client Secret** (from Google Cloud Console).
+   - Add `http://localhost:3000`, `https://smriti.pages.dev`, and `https://appassets.androidplatform.net` under **Authentication > URL Configuration > Redirect URLs**.
+4. **Supabase Edge Function Secrets (for Long-Lived Drive Refresh Tokens):**
+   - Set via `supabase secrets set`:
+     - `GOOGLE_CLIENT_ID`: Web OAuth Client ID
+     - `GOOGLE_CLIENT_SECRET`: Google OAuth Client Secret (server-only)
+     - `DRIVE_TOKEN_ENCRYPTION_KEY`: 32-byte random base64 AES-256-GCM key (`openssl rand -base64 32`)
+5. **GitHub Actions Repository Secrets:**
+   - `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_GOOGLE_CLIENT_ID`
+   - `VITE_ADSENSE_CLIENT`, `VITE_ADSENSE_SLOT_PLAYER_COVER`, `VITE_ADSENSE_SLOT_LIBRARY`, `VITE_ADSENSE_SLOT_PROGRESS` (when AdSense monetization is live)
+   - `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` (for Cloudflare Pages auto-deploy)
+   - `RELEASES_PAT` (for cross-repo release to `tgmind/Smriti-Releases`)
+   - `ANDROID_KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` (for signed release APKs in Upgrade Phase 5).
+6. **Ad Monetization Activation (Pre-Arranged — Optional until AdSense/AdMob IDs are issued):**
+   - **Web / PWA (AdSense):** Place `google.com, pub-<publisher-id>, DIRECT, f08c47fec0942fa0` inside [`frontend/public/ads.txt`](file:///home/thoughtful/Documents/antigravity/brave-mendeleev/frontend/public/ads.txt) and set `VITE_ADSENSE_*` in `.env` / GitHub Secrets. Until configured, `<AdSlot placement="player_cover" />` displays the `300×250 Ready` / Sacred Mandala Sanctuary frame cleanly.
+   - **Android APK (AdMob):** Add Play Services Ads dependency + uncomment `com.google.android.gms.ads.APPLICATION_ID` in [`AndroidManifest.xml`](file:///home/thoughtful/Documents/antigravity/brave-mendeleev/android/app/src/main/AndroidManifest.xml), supply `SMRITI_ADMOB_APP_ID`, `SMRITI_ADMOB_BANNER_UNIT_ID`, `SMRITI_ADMOB_PLAYER_UNIT_ID`, and `SMRITI_ADMOB_REWARDED_UNIT_ID` Gradle properties (or values in [`strings.xml`](file:///home/thoughtful/Documents/antigravity/brave-mendeleev/android/app/src/main/res/values/strings.xml)), and host `app-ads.txt` at your domain root.
 
 ---
 
-### Step 4: Supabase Keepalive & User Management Setup (Part 2 Upgrade)
-**Timing:** `[DATABASE MIGRATION ALREADY APPLIED LIVE]`  
-**Status:** **100% DEPLOYED & TESTED**  
-**Cost:** $0.00  
+## 4. Admin Operations (User Governance)
 
-#### 1. SQL Migration Status: COMPLETED
-The database schema migration [`supabase/migrations/20261119000001_add_user_blocking_and_roles.sql`](file:///home/thoughtful/Documents/antigravity/brave-mendeleev/supabase/migrations/20261119000001_add_user_blocking_and_roles.sql) has been **executed directly on your live PostgreSQL server**. You do **NOT** need to run any SQL manually in the Supabase SQL Editor.
+1. **View Registered Students:** Supabase Dashboard > **Table Editor** > `profiles` (`email`, `display_name`, `role`, `is_blocked`, `last_seen_at`).
+2. **Suspend / Restore Access:** Toggle `is_blocked` (`true`/`false`) and optionally set `blocked_reason`. Blocked users see an "Access Suspended" lock screen on startup/sync.
 
-#### 2. How to View Registered Users (User Count)
-1. In Supabase Dashboard, click **Table Editor** > **profiles**.
-2. You will see every registered student:
-   - `email`: Student email address
-   - `display_name`: Student full name
-   - `last_seen_at`: Last active timestamp
-   - `is_blocked`: Account access status (`false` = active, `true` = suspended)
-   - `role`: Role (`student`, `admin`, `teacher`)
+---
 
-#### 3. How to Block or Unblock a User
-- **To Block:** In **Table Editor** > **profiles**, find the user row, double-click `is_blocked`, check the box (`true`), and optionally enter a `blocked_reason` (e.g. *"Account suspended for exam policy violation"*). On their next launch or sync, their screen immediately locks with an "Access Suspended" message.
-- **To Unblock:** Set `is_blocked` back to `false`. On their next refresh, normal access is automatically restored.
+## 5. Android Build, Asset Sync & Remote Debugging (Run Manually When Ready)
 
-#### 4. GitHub Actions Keepalive (Automatic Inactivity Ping)
-1. The workflow file is saved at [`.github/workflows/keepalive.yml`](file:///home/thoughtful/Documents/antigravity/brave-mendeleev/.github/workflows/keepalive.yml).
-2. When you push this project to GitHub, go to your repository **Settings** > **Secrets and variables** > **Actions**.
-3. Ensure repository secrets or default environment variables contain:
-   - `VITE_SUPABASE_URL`: `https://wppnfezoqpcgmowdkofp.supabase.co`
-   - `VITE_SUPABASE_ANON_KEY`: `sb_publishable_Jv7t8irT0s7wTNheRXMUpQ_SrNOB-0n`
-4. The workflow runs every 2 days at 06:00 UTC and pings Supabase PostgREST, the `check_user_status` RPC, and Auth health, resetting the 7-day inactivity pause automatically and failing loudly if the project is paused or unreachable.
-5. You can test it anytime under GitHub repository **Actions** > **Supabase Free Tier Keepalive Ping** > **Run workflow**.
+1. **Bundle Frontend & Copy into Android WebView Assets:**
+   ```bash
+   cd frontend && npm run build
+   rm -rf ../android/app/src/main/assets/dist/*
+   cp -r dist/* ../android/app/src/main/assets/dist/
+   ```
+2. **Verify Android Unit Tests & Build APK Locally:**
+   ```bash
+   cd android
+   ./gradlew testDebugUnitTest
+   ./gradlew assembleDebug   # or assembleRelease once signing keystore is configured
+   ```
+3. **Optional Browser / WebView Remote Debugging (`127.0.0.1:9222`):**
+   - **Desktop Chrome/Chromium:** Launch with `--remote-debugging-port=9222`.
+   - **USB-Connected Android WebView:** Run `adb forward tcp:9222 localabstract:webview_devtools_remote_<pid>` while a debug build is open.

@@ -85,8 +85,7 @@ export const SyncModePill: React.FC<SyncModePillProps> = ({ className, onToggle 
       containerStyles = 'border-emerald-200/90 bg-emerald-50/90 hover:bg-emerald-100/90 text-emerald-950';
       dotElement = (
         <span className="relative flex h-2 w-2 shrink-0">
-          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-          <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+          <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-600"></span>
         </span>
       );
       iconElement = isSyncing ? (
@@ -124,8 +123,7 @@ export const SyncModePill: React.FC<SyncModePillProps> = ({ className, onToggle 
       containerStyles = 'border-sky-200/90 bg-sky-50/90 hover:bg-sky-100/90 text-sky-950';
       dotElement = (
         <span className="relative flex h-2 w-2 shrink-0">
-          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-sky-400 opacity-75"></span>
-          <span className="relative inline-flex rounded-full h-2 w-2 bg-sky-500"></span>
+          <span className="relative inline-flex rounded-full h-2 w-2 bg-sky-600"></span>
         </span>
       );
       iconElement = isSyncing ? (
@@ -171,7 +169,7 @@ export const SyncModePill: React.FC<SyncModePillProps> = ({ className, onToggle 
           handleToggle();
         }
       }}
-      className={`group inline-flex items-center gap-2 rounded-2xl border px-2.5 py-1.5 shadow-2xs backdrop-blur-md cursor-pointer select-none transition-all active:scale-[0.97] ${containerStyles} ${className || ''}`}
+      className={`group inline-flex items-center gap-2 rounded-full border px-3 py-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] cursor-pointer select-none transition-micro active:scale-[0.97] ${containerStyles} ${className || ''}`}
       title={tooltip}
       aria-label={ariaLabel}
     >

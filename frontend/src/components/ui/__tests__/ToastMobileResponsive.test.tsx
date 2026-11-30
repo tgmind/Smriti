@@ -16,11 +16,10 @@ describe('Toast Notification Responsive & Contrast Verification (360px Viewport)
     });
 
     const html = renderToString(<ToastContainer />);
-    expect(html).toContain('bg-slate-900/95');
-    expect(html).toContain('backdrop-blur-md');
-    expect(html).toContain('text-white');
-    expect(html).toContain('border-slate-700/80');
-    expect(html).toContain('shadow-[0_14px_34px_-6px_rgba(15,23,42,0.38)]');
+    expect(html).toContain('bg-[#241F3B]');
+    expect(html).not.toContain('backdrop-blur-md');
+    expect(html).toContain('text-[#FAF5EE]');
+    expect(html).toContain('border-[#3F3750]');
   });
 
   it('ensures zero chopped text container styling for 360px-412px viewports', () => {

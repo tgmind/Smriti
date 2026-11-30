@@ -5,10 +5,12 @@ import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.ViewGroup
 import android.webkit.ConsoleMessage
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -16,6 +18,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.annotation.RequiresApi
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
@@ -78,6 +81,7 @@ class MainActivity : ComponentActivity() {
                     factory = { context ->
                         val assetLoader = WebViewAssetLoader.Builder()
                             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(context))
+                            .addPathHandler("/files/", WebViewAssetLoader.InternalStoragePathHandler(context, context.filesDir))
                             .addPathHandler("/cache/", WebViewAssetLoader.InternalStoragePathHandler(context, context.cacheDir))
                             .build()
 
@@ -86,22 +90,18 @@ class MainActivity : ComponentActivity() {
                                 ViewGroup.LayoutParams.MATCH_PARENT,
                                 ViewGroup.LayoutParams.MATCH_PARENT
                             )
-                            setBackgroundColor(Color.parseColor("#f8fafc"))
+                            setBackgroundColor(Color.parseColor("#FFFFFF"))
 
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
-                                WebView.setWebContentsDebuggingEnabled(true)
-                            }
+                            WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
 
                             settings.apply {
                                 javaScriptEnabled = true
                                 domStorageEnabled = true
-                                allowFileAccess = true
+                                allowFileAccess = false
                                 allowContentAccess = true
-                                allowFileAccessFromFileURLs = true
-                                allowUniversalAccessFromFileURLs = true
                                 databaseEnabled = true
                                 cacheMode = WebSettings.LOAD_DEFAULT
-                                mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                                mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                                 javaScriptCanOpenWindowsAutomatically = true
                                 setSupportMultipleWindows(true)
                             }
@@ -167,10 +167,30 @@ class MainActivity : ComponentActivity() {
                                     request: WebResourceRequest?
                                 ): Boolean {
                                     val url = request?.url?.toString() ?: return false
-                                    if (url.startsWith("https://appassets.androidplatform.net") || url.startsWith("file:///")) {
+                                    if (url.startsWith("https://appassets.androidplatform.net")) {
                                         return false
                                     }
-                                    return false
+                                    if (url.startsWith("https://") || url.startsWith("http://")) {
+                                        try {
+                                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                        } catch (e: Exception) {
+                                            android.util.Log.w("SmritiWebView", "Failed to open external URL: $url", e)
+                                        }
+                                    }
+                                    return true
+                                }
+
+                                @RequiresApi(Build.VERSION_CODES.O)
+                                override fun onRenderProcessGone(
+                                    view: WebView?,
+                                    detail: RenderProcessGoneDetail?
+                                ): Boolean {
+                                    android.util.Log.e(
+                                        "SmritiWebView",
+                                        "WebView renderer gone (didCrash=${detail?.didCrash()}); reloading shell"
+                                    )
+                                    view?.loadUrl("https://appassets.androidplatform.net/assets/dist/index.html")
+                                    return true
                                 }
 
                                 override fun onReceivedError(

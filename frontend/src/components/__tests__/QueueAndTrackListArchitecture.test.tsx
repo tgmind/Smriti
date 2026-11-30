@@ -200,7 +200,7 @@ describe('Folder Track List & Unified Playback Queue Architecture', () => {
       expect(html).toContain('grid-cols-[28px_minmax(0,1fr)_auto]');
 
       // 2. Compact track index with tabular-nums
-      expect(html).toContain('text-xs font-semibold text-slate-400 tabular-nums');
+      expect(html).toContain('text-xs font-semibold tabular-nums text-[var(--smriti-ink-muted)]');
       expect(html).toContain('>01<');
       expect(html).toContain('>02<');
 
@@ -208,23 +208,25 @@ describe('Folder Track List & Unified Playback Queue Architecture', () => {
       expect(html).not.toContain('max-h-[52vh]');
 
       // 4. Compact card header
-      expect(html).toContain('text-[10px] font-semibold uppercase tracking-wider text-slate-400');
+      expect(html).toContain('text-[10px] font-semibold uppercase tracking-wider text-[var(--smriti-ink-muted)]');
       expect(html).toContain('Folder Tracks');
       expect(html).toContain('Hold to select');
 
-      // 5. Metadata line prevents wrapping with whitespace-nowrap and overflow-hidden
-      expect(html).toContain('whitespace-nowrap overflow-hidden');
+      // 5. Metadata line wraps gracefully without horizontal clipping on small screens
+      expect(html).toContain('flex-wrap items-center');
+      expect(html).not.toContain('whitespace-nowrap overflow-hidden');
       expect(html).toContain('1:45:30');
       expect(html).toContain('125.8 MB');
       expect(html).toContain('2:12');
       expect(html).toContain('2.01 MB');
+      expect(html).toContain('data-testid="play-count-card"');
 
       // 6. Cloud icon for online tracks, Offline indicator for downloaded tracks
       expect(html).toContain('Cloud');
       expect(html).toContain('Offline');
 
-      // 7. Action buttons have shrink-0 preventing collisions
-      expect(html).toContain('shrink-0 flex items-center gap-0.5');
+      // 7. Action buttons + PlayCountInstrument have shrink-0 preventing collisions
+      expect(html).toContain('shrink-0 flex items-center gap-1.5');
 
       // 8. Overflow menu escapes card clipping: outer card does not have overflow-hidden, last track has rounded-b-2xl
       expect(html).not.toContain('shadow-xs divide-y divide-slate-100 overflow-hidden');

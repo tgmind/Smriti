@@ -5,6 +5,8 @@
 
 import { AudioItem, Subject } from '../types';
 import { audioStorage } from './audioStorage';
+import { dataUsageService } from './dataUsageService';
+import { playCountService } from './playCountService';
 
 export const GOOGLE_DRIVE_SCOPES = [
   'https://www.googleapis.com/auth/drive.file',
@@ -78,7 +80,6 @@ export function isDummyFolderArtifact(title?: string, mimeType?: string, fileNam
   return !hasAudioExt && !isAudioMime;
 }
 
-export const DEFAULT_SMRITI_FOLDER_ID = '1hFil8zHpWljgGhhcfUWvBLjqxs49Yeyn';
 export const DEFAULT_GOOGLE_CLIENT_ID = '964954219665-jf8pdaq8n3aejm2hf45p68nmcmc710mb.apps.googleusercontent.com';
 
 class GoogleDriveService {
@@ -89,10 +90,51 @@ class GoogleDriveService {
   private transferListeners: Set<(transfers: DriveTransferItem[]) => void> = new Set();
   private transfers: DriveTransferItem[] = [];
   private activeAbortController: AbortController | null = null;
+  private deletedTombstones: Set<string> = new Set();
 
   constructor() {
     this.restoreToken();
     this.restoreTransfers();
+    this.restoreTombstones();
+  }
+
+  private restoreTombstones() {
+    if (typeof window === 'undefined') return;
+    try {
+      const raw = localStorage.getItem('smriti_drive_tombstones');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          this.deletedTombstones = new Set(parsed.filter((v) => typeof v === 'string' && v.trim()));
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  private persistTombstones() {
+    if (typeof window === 'undefined') return;
+    try {
+      localStorage.setItem(
+        'smriti_drive_tombstones',
+        JSON.stringify(Array.from(this.deletedTombstones).slice(-500))
+      );
+    } catch {
+      // ignore
+    }
+  }
+
+  public markDeletedTombstone(idOrDriveFileId?: string | null) {
+    if (!idOrDriveFileId || !idOrDriveFileId.trim()) return;
+    this.deletedTombstones.add(idOrDriveFileId.trim());
+    this.persistTombstones();
+  }
+
+  public isTombstoned(item: { id?: string; google_drive_file_id?: string }): boolean {
+    if (item.id && this.deletedTombstones.has(item.id)) return true;
+    if (item.google_drive_file_id && this.deletedTombstones.has(item.google_drive_file_id)) return true;
+    return false;
   }
 
   public getAbortSignal(): AbortSignal {
@@ -118,7 +160,7 @@ class GoogleDriveService {
         return {
           ...t,
           state: 'error',
-          error: reason
+          errorMessage: reason
         };
       }
       return t;
@@ -287,6 +329,22 @@ class GoogleDriveService {
       try {
         if (typeof window === 'undefined') return null;
 
+        // 1. Primary Long-Lived Path (Web, PWA, Android): Refresh via Supabase Encrypted Token Vault
+        try {
+          const { refreshDriveAccessTokenFromVault } = await import('./supabase');
+          const vaultRes = await refreshDriveAccessTokenFromVault();
+          if (vaultRes.accessToken) {
+            this.setAccessToken(vaultRes.accessToken, vaultRes.expiresIn ?? 3500);
+            return vaultRes.accessToken;
+          }
+          if (vaultRes.reauthRequired) {
+            window.dispatchEvent(new CustomEvent('smriti-drive-reauth-required'));
+            return null;
+          }
+        } catch {
+          // Proceed cleanly to GIS fallback if Supabase session is absent
+        }
+
         const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID || DEFAULT_GOOGLE_CLIENT_ID;
 
         await this.ensureGisLoaded();
@@ -411,6 +469,13 @@ class GoogleDriveService {
       localStorage.setItem('smriti_google_access_token', token);
       localStorage.setItem('smriti_google_token_expiry', String(Date.now() + expiresInSeconds * 1000));
       localStorage.setItem('smriti_google_connected', 'true');
+      try {
+        (window as any).SmritiBridge?.syncAuthTokens?.(
+          JSON.stringify({ driveAccessToken: token })
+        );
+      } catch {
+        // Ignore bridge notice
+      }
     }
   }
 
@@ -440,7 +505,11 @@ class GoogleDriveService {
     this.rootFolderId = null;
     this.userProfile = null;
     this.subjectFolderCache.clear();
+    this.deletedTombstones.clear();
     this.clearAllTransfers();
+    import('./supabase')
+      .then((m) => m.revokeDriveTokenInVault())
+      .catch(() => {});
     if (typeof window !== 'undefined') {
       localStorage.removeItem('smriti_google_access_token');
       localStorage.removeItem('smriti_google_token_expiry');
@@ -448,6 +517,14 @@ class GoogleDriveService {
       localStorage.removeItem('smriti_google_connected');
       localStorage.removeItem('smriti_drive_transfers');
       localStorage.removeItem('smriti_drive_root_folder_id');
+      localStorage.removeItem('smriti_drive_tombstones');
+      try {
+        (window as any).SmritiBridge?.syncAuthTokens?.(
+          JSON.stringify({ driveAccessToken: '' })
+        );
+      } catch {
+        // Ignore
+      }
     }
   }
 
@@ -973,6 +1050,9 @@ class GoogleDriveService {
     }
     if (!this.accessToken) return false;
     let deleted = false;
+    if (fileId) {
+      this.markDeletedTombstone(fileId);
+    }
 
     // 1. Delete by fileId if provided
     if (fileId) {
@@ -1620,10 +1700,11 @@ class GoogleDriveService {
       return this.subjectFolderCache.get(cacheKey)!;
     }
 
-    // If looking for root Smriti folder, check configured or known folder ID first
+    // If looking for root Smriti folder, verify previously resolved per-account folder ID first
     if (cleanName.toLowerCase() === 'smriti' && !parentId) {
-      const explicitCandidate = typeof window !== 'undefined' ? localStorage.getItem('smriti_drive_root_folder_id') : null;
-      const candidateId = explicitCandidate || DEFAULT_SMRITI_FOLDER_ID;
+      const explicitCandidate =
+        typeof window !== 'undefined' ? localStorage.getItem('smriti_drive_root_folder_id') : null;
+      const candidateId = explicitCandidate || this.rootFolderId;
 
       if (candidateId) {
         try {
@@ -1807,6 +1888,92 @@ class GoogleDriveService {
       parents: targetFolderId ? [targetFolderId] : []
     };
 
+    // Resumable Upload Protocol for large lectures (>= 512 KB) to survive flaky mobile handoffs
+    const RESUMABLE_THRESHOLD = 512 * 1024;
+    if (totalBytes >= RESUMABLE_THRESHOLD && typeof fetch !== 'undefined') {
+      try {
+        const initRes = await fetch(
+          'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,mimeType,size,webContentLink',
+          {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${this.accessToken}`,
+              'Content-Type': 'application/json; charset=UTF-8',
+              'X-Upload-Content-Type': fileBlob.type || 'audio/mp4',
+              'X-Upload-Content-Length': String(totalBytes),
+            },
+            body: JSON.stringify(metadata),
+            signal: this.getAbortSignal(),
+          }
+        );
+
+        const sessionUri = initRes.headers?.get?.('Location');
+        if (initRes.ok && sessionUri) {
+          const chunkSize = 2 * 1024 * 1024; // 2 MB chunks (multiple of 256 KB required by Drive)
+          let offset = 0;
+
+          while (offset < totalBytes) {
+            const end = Math.min(offset + chunkSize, totalBytes);
+            const chunk = fileBlob.slice(offset, end);
+            const contentRange = `bytes ${offset}-${end - 1}/${totalBytes}`;
+
+            let chunkRes: Response | null = null;
+            for (let attempt = 0; attempt < 3; attempt++) {
+              chunkRes = await fetch(sessionUri, {
+                method: 'PUT',
+                headers: {
+                  'Content-Length': String(end - offset),
+                  'Content-Range': contentRange,
+                },
+                body: chunk,
+                signal: this.getAbortSignal(),
+              });
+              if (chunkRes.ok || chunkRes.status === 308) break;
+              if (chunkRes.status === 401) {
+                await this.refreshAccessTokenSilent();
+              } else if (chunkRes.status >= 500 || chunkRes.status === 429) {
+                await new Promise((r) => setTimeout(r, 500 * Math.pow(2, attempt)));
+              } else {
+                break;
+              }
+            }
+
+            if (!chunkRes) {
+              throw new Error('Resumable upload chunk aborted');
+            }
+
+            if (chunkRes.status === 308) {
+              offset = end;
+              const pct = Math.min(99, Math.round((offset / totalBytes) * 100));
+              onProgress?.(pct, offset, totalBytes);
+              this.updateTransfer(transferId, { state: 'uploading', progressPercent: pct });
+              continue;
+            }
+
+            if (chunkRes.ok) {
+              const data = await chunkRes.json();
+              onProgress?.(100, totalBytes, totalBytes);
+              this.updateTransfer(transferId, {
+                state: 'done',
+                progressPercent: 100,
+                googleDriveFileId: data.id,
+              });
+              return data;
+            }
+
+            const errText = await chunkRes.text().catch(() => '');
+            throw new Error(`Google Drive resumable upload failed (${chunkRes.status}): ${errText}`);
+          }
+        }
+      } catch (resumableErr: any) {
+        if (resumableErr?.name === 'AbortError' || this.getAbortSignal().aborted) {
+          this.updateTransfer(transferId, { state: 'error', errorMessage: resumableErr.message });
+          throw resumableErr;
+        }
+        // Fall through cleanly to multipart if session initialization wasn't supported
+      }
+    }
+
     const form = new FormData();
     form.append(
       'metadata',
@@ -1849,6 +2016,7 @@ class GoogleDriveService {
           if (xhr.status >= 200 && xhr.status < 300) {
             try {
               const data = JSON.parse(xhr.responseText);
+              dataUsageService.recordTransfer('upload', totalBytes);
               onProgress?.(100, totalBytes, totalBytes);
               this.updateTransfer(transferId, {
                 state: 'done',
@@ -1913,6 +2081,7 @@ class GoogleDriveService {
       }
 
       const data = await res.json();
+      dataUsageService.recordTransfer('upload', totalBytes);
       onProgress?.(100, totalBytes, totalBytes);
       this.updateTransfer(transferId, {
         state: 'done',
@@ -1930,10 +2099,14 @@ class GoogleDriveService {
   }
 
   /**
-   * Downloads a binary audio file directly from Google Drive by fileId.
-   * Uses alt=media query parameter to stream binary content with authorization.
+   * Downloads a single binary audio file directly from Google Drive by fileId (on-demand).
+   * Streams progress accurately and records byte spend into dataUsageService.
    */
-  public async downloadAudio(fileId: string, title?: string): Promise<Blob> {
+  public async downloadAudio(
+    fileId: string,
+    title?: string,
+    onProgress?: (percent: number, loadedBytes: number, totalBytes: number) => void
+  ): Promise<Blob> {
     if (!this.accessToken || this.isTokenExpired()) {
       await this.ensureFreshAccessToken();
     }
@@ -1948,14 +2121,13 @@ class GoogleDriveService {
       title: effectiveTitle,
       fileName: `${effectiveTitle}.m4a`,
       direction: 'download',
-      state: 'uploading',
-      progressPercent: 30,
+      state: 'processing',
+      progressPercent: 15,
       googleDriveFileId: fileId,
       timestamp: Date.now()
     });
 
     try {
-      this.updateTransfer(transferId, { state: 'processing', progressPercent: 75 });
       const res = await fetch(
         `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`,
         {
@@ -1972,7 +2144,40 @@ class GoogleDriveService {
         throw new Error(`Failed to download audio from Google Drive: ${err}`);
       }
 
-      const blob = await res.blob();
+      let blob: Blob;
+      const contentLength = Number(res.headers?.get?.('content-length') || 0);
+      const reader = res.body?.getReader?.();
+
+      if (reader) {
+        const chunks: Uint8Array[] = [];
+        let received = 0;
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (value) {
+            chunks.push(value);
+            received += value.byteLength;
+            const total = contentLength > 0 ? contentLength : received;
+            const pct = contentLength > 0
+              ? Math.max(15, Math.min(98, Math.round((received / contentLength) * 100)))
+              : 65;
+            this.updateTransfer(transferId, {
+              state: 'processing',
+              progressPercent: pct,
+              fileSizeBytes: total
+            });
+            onProgress?.(pct, received, total);
+          }
+        }
+        const mimeType = res.headers?.get?.('content-type') || 'audio/mp4';
+        blob = new Blob(chunks as BlobPart[], { type: mimeType });
+      } else {
+        this.updateTransfer(transferId, { state: 'processing', progressPercent: 75 });
+        blob = await res.blob();
+      }
+
+      dataUsageService.recordTransfer('download', blob.size);
+      onProgress?.(100, blob.size, blob.size);
       this.updateTransfer(transferId, {
         state: 'done',
         progressPercent: 100,
@@ -2113,6 +2318,14 @@ class GoogleDriveService {
           );
           if (contentRes.ok) {
             const catalog = await contentRes.json();
+            if (Array.isArray(catalog.deletedIds)) {
+              for (const delId of catalog.deletedIds) {
+                if (typeof delId === 'string' && delId.trim()) {
+                  this.deletedTombstones.add(delId.trim());
+                }
+              }
+              this.persistTombstones();
+            }
             if (Array.isArray(catalog.audioItems)) {
               initialCatalogAudioItems = catalog.audioItems;
             }
@@ -2396,8 +2609,9 @@ class GoogleDriveService {
         }
       }
 
-      // Purge poisoned audio items (files from outside Smriti)
+      // Purge poisoned audio items (files from outside Smriti or deleted tombstones)
       for (const item of initialCatalogAudioItems) {
+        if (this.isTombstoned(item)) continue;
         if (isDummyFolderArtifact(item.title, item.file_format, item.file_url)) continue;
         if (item.file_format === 'folder' || (item as any).mimeType === 'application/vnd.google-apps.folder') continue;
 
@@ -2418,7 +2632,11 @@ class GoogleDriveService {
         }
 
         const key = item.google_drive_file_id || item.id;
-        catalogItemMap.set(key, item);
+        const localBest = playCountService.getPlayCount(item.id, item.google_drive_file_id);
+        catalogItemMap.set(key, {
+          ...item,
+          play_count: Math.max(Number(item.play_count || 0), localBest)
+        });
       }
 
       // Merge discovered files with catalog items
@@ -2446,9 +2664,14 @@ class GoogleDriveService {
 
       // B. Add any newly discovered audio files inside Smriti that weren't in catalog
       for (const discItem of discoveredAudioItems) {
+        if (this.isTombstoned(discItem)) continue;
         const discKey = discItem.google_drive_file_id || discItem.id;
         if (!handledKeys.has(discKey) && !handledKeys.has(discItem.id)) {
-          mergedAudioItems.push(discItem);
+          const localBest = playCountService.getPlayCount(discItem.id, discItem.google_drive_file_id);
+          mergedAudioItems.push({
+            ...discItem,
+            play_count: Math.max(Number(discItem.play_count || 0), localBest)
+          });
           handledKeys.add(discKey);
         }
       }
@@ -2509,8 +2732,14 @@ class GoogleDriveService {
         loadedAudioItems = loadedAudioItems.map((item) => ({ ...item, is_downloaded_offline: false }));
       }
 
-      // 8. Auto-save the sanitized clean catalog back to Google Drive (cleanses poisoned cloud catalog!)
-      if (loadedAudioItems.length > 0 || loadedSubjects.length > 0) {
+      // 8. Non-destructive Catalog Sync: only write back smriti_catalog.json if sanitization dropped
+      // poisoned artifacts or newly discovered Drive files/subjects were integrated.
+      const catalogDirty =
+        loadedAudioItems.length !== initialCatalogAudioItems.length ||
+        loadedSubjects.length !== initialCatalogSubjects.length ||
+        discoveredAudioItems.some((d) => !initialCatalogAudioItems.some((c) => c.google_drive_file_id === d.google_drive_file_id));
+
+      if (catalogDirty && (loadedAudioItems.length > 0 || loadedSubjects.length > 0)) {
         await this.saveCatalog({ subjects: loadedSubjects, audioItems: loadedAudioItems }).catch(console.warn);
       }
 
@@ -2540,12 +2769,17 @@ class GoogleDriveService {
       const rootId = this.rootFolderId;
 
       const payload = {
-        version: 1,
+        version: 2,
         accountEmail: this.userProfile?.email || '',
         updatedAt: new Date().toISOString(),
+        deletedIds: Array.from(this.deletedTombstones).slice(-500),
         subjects: catalog.subjects || [],
         audioItems: catalog.audioItems.map((item) => ({
           ...item,
+          play_count: Math.max(
+            Number(item.play_count || 0),
+            playCountService.getPlayCount(item.id, item.google_drive_file_id)
+          ),
           file_url: undefined // Exclude local blob URLs from cloud catalog
         }))
       };

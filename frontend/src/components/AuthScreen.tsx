@@ -8,7 +8,13 @@ import {
 } from 'lucide-react';
 import saraswatiImg from '../assets/saraswati.webp';
 import { googleDriveService } from '../services/googleDrive';
-import { syncStudentProfileWithSupabase } from '../services/supabase';
+import {
+  isSupabaseConfigured,
+  signInWithGoogleIdTokenNative,
+  signInWithGooglePKCE,
+  storeDriveRefreshTokenInVault,
+  syncStudentProfileWithSupabase
+} from '../services/supabase';
 import { toastService } from '../services/toastService';
 import { ToastContainer } from './ui/ToastContainer';
 import { SacredMandala } from './ui/SacredMandala';
@@ -79,11 +85,52 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     try {
       setLoading(true);
 
-      // 1. Authorize Google Identity Services with minimal drive.file + profile scopes
-      await googleDriveService.authorize();
+      // 1. Check Native Android Bridge Google Auth (if available) for Credential/AuthCode exchange
+      const nativeBridge = typeof window !== 'undefined' ? (window as any).SmritiBridge : null;
+      if (nativeBridge && typeof nativeBridge.requestGoogleAuthCode === 'function') {
+        try {
+          const rawAuth = nativeBridge.requestGoogleAuthCode();
+          if (rawAuth) {
+            const parsed = JSON.parse(rawAuth);
+            if (parsed.idToken && isSupabaseConfigured) {
+              await signInWithGoogleIdTokenNative(parsed.idToken);
+            }
+            if (parsed.accessToken) {
+              await googleDriveService.connectWithToken(parsed.accessToken, parsed.expiresIn || 3500);
+            }
+            if (parsed.serverAuthCode && isSupabaseConfigured) {
+              const vaultRes = await storeDriveRefreshTokenInVault({
+                serverAuthCode: parsed.serverAuthCode,
+                googleEmail: parsed.email,
+              });
+              if (vaultRes?.accessToken) {
+                await googleDriveService.connectWithToken(vaultRes.accessToken, vaultRes.expiresIn || 3500);
+              }
+            }
+          }
+        } catch (nativeErr) {
+          console.warn('[AuthScreen] Native Google auth bridge fallback to web flow:', nativeErr);
+        }
+      }
+
+      // 2. If Supabase Google PKCE flow is explicitly enabled on Web/PWA, start full refresh-token OAuth
+      if (
+        !googleDriveService.isConnected() &&
+        !nativeBridge &&
+        isSupabaseConfigured &&
+        import.meta.env.VITE_ENABLE_SUPABASE_GOOGLE_PKCE === 'true'
+      ) {
+        await signInWithGooglePKCE();
+        return; // Redirecting to Google OAuth consent screen
+      }
+
+      // 3. Fallback / Standard GIS minimal drive.file + profile authorization
+      if (!googleDriveService.isConnected()) {
+        await googleDriveService.authorize();
+      }
       const profile = googleDriveService.getUserProfile();
 
-      // 2. Synchronize student profile with Supabase & enforce admin blocking
+      // 4. Synchronize student profile with Supabase & enforce admin blocking
       if (profile?.email) {
         try {
           const status = await syncStudentProfileWithSupabase(profile);
@@ -100,7 +147,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         }
       }
 
-      // 3. Ensure dedicated 'My Drive/Smriti' folder hierarchy exists
+      // 5. Ensure dedicated 'My Drive/Smriti' folder hierarchy exists (metadata only — never batch downloads files)
       await googleDriveService.ensureSmritiFolderHierarchy();
 
       // Clear guest flag upon successful Google authentication
@@ -190,45 +237,22 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         </svg>
       </div>
 
-      {/* Gentle Celestial Background Aura Washes */}
-      <div
-        className="absolute -top-24 left-1/2 -translate-x-1/2 w-[380px] h-[240px] rounded-full bg-gradient-to-b from-amber-300/30 via-orange-200/20 to-transparent blur-3xl pointer-events-none"
-        aria-hidden="true"
-      />
-      <div
-        className="absolute -bottom-20 -right-20 w-64 h-64 rounded-full bg-gradient-to-tl from-amber-200/25 via-orange-100/15 to-transparent blur-3xl pointer-events-none"
-        aria-hidden="true"
-      />
-
-      {/* Ambient Celestial Glimmers in Background */}
-      <div className="absolute inset-0 pointer-events-none select-none overflow-hidden text-amber-600/35" aria-hidden="true">
-        <span className="absolute top-[14%] left-[8%] text-xs">✦</span>
-        <span className="absolute top-[20%] right-[10%] text-sm">✦</span>
-        <span className="absolute top-[48%] left-[6%] text-[10px]">✦</span>
-        <span className="absolute top-[68%] right-[8%] text-xs">✦</span>
-        <span className="absolute top-[78%] left-[10%] text-[9px]">✦</span>
-      </div>
-
-      {/* Responsive Central Column: Max-width bounded, fluid height */}
+      {/* Subtle Editorial Hairline Accent (No Scattered Glyphs / Blur) */}
       <div className="w-full max-w-sm sm:max-w-md h-full flex flex-col justify-between items-center relative z-10">
         
-        {/* UNIFIED CORE CONTENT STACK: Fluid, Proportional Gaps (Zero Awkward Flex Deserts) */}
+        {/* UNIFIED CORE CONTENT STACK: Fluid, Proportional Gaps */}
         <div className="w-full flex flex-col items-center text-center my-auto gap-[clamp(0.4rem,1.3vh,0.85rem)]">
-          {/* Brand Header with Reverent Golden Accents */}
-          <div className="flex items-center justify-center gap-1.5 sm:gap-2 text-xs sm:text-[13px] font-bold tracking-wide text-[#7A6F66] shrink-0">
-            <span className="text-[#D96B43] text-[11px] sm:text-xs select-none">✦</span>
+          {/* Brand Header with Refined Terracotta Hairline Rule */}
+          <div className="flex items-center justify-center gap-2 text-xs sm:text-[13px] font-bold tracking-wide text-[#7A6F66] shrink-0">
+            <span className="w-4 h-[1px] bg-[#D96B43]/50" aria-hidden="true" />
             <span className="text-[#1C1613] font-serif font-bold tracking-wider text-sm sm:text-base">Smriti</span>
             <span className="text-[#D96B43] font-bold text-sm sm:text-base">.</span>
             <span className="text-[#6B5E55] font-medium text-xs sm:text-sm">The Vedic Memory</span>
-            <span className="text-[#D96B43] text-[11px] sm:text-xs select-none">✦</span>
+            <span className="w-4 h-[1px] bg-[#D96B43]/50" aria-hidden="true" />
           </div>
 
-          {/* Maa Saraswati Ji Art with Sacred Vedic Mandala Halo (Enlarged Responsive Scale) */}
+          {/* Maa Saraswati Ji Art with Sacred Vedic Mandala Halo */}
           <div className="relative flex items-center justify-center shrink-0">
-            {/* Ambient warm aura wash */}
-            <div className="absolute -inset-8 sm:-inset-10 rounded-full bg-gradient-to-b from-amber-400/22 via-orange-300/14 to-transparent blur-2xl sm:blur-3xl pointer-events-none" />
-
-            {/* Sacred Vedic Mandala Halo: Neatly Proportioned with Zero Text Interference */}
             <div className="absolute inset-0 flex items-center justify-center pointer-events-none select-none scale-[1.22] sm:scale-[1.26]">
               <SacredMandala className="w-full h-full" />
             </div>
@@ -258,11 +282,11 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
           {/* Preserved Shloka & Meaning: Distinct Warm Card Vignette with Breathing Space */}
           <div className="relative w-full max-w-xs sm:max-w-sm mx-auto text-center shrink-0">
             <div className="relative py-[clamp(0.4rem,1vh,0.7rem)] px-3 sm:px-4 rounded-xl sm:rounded-2xl bg-[#FDF9F2] border border-[#EADBCA] shadow-[0_2px_10px_rgba(44,38,35,0.02)] flex flex-col items-center justify-center gap-0.5 transition-all">
-              {/* Sacred Shloka with Golden Glimmer Accents */}
-              <div className="flex items-center justify-center gap-1.5 sm:gap-2 text-[clamp(0.75rem,1.6vh,0.88rem)] font-bold text-[#1C1613] tracking-wide leading-tight">
-                <span className="text-[#D96B43] text-[10px] sm:text-xs select-none">✦</span>
+              {/* Sacred Shloka with Warm Editorial Framing */}
+              <div className="flex items-center justify-center gap-2 text-[clamp(0.75rem,1.6vh,0.88rem)] font-bold text-[#1C1613] tracking-wide leading-tight">
+                <span className="size-1 rounded-full bg-[#D96B43]" aria-hidden="true" />
                 <span className="font-serif tracking-wide">"अभ्यासाद् धार्यते विद्या"</span>
-                <span className="text-[#D96B43] text-[10px] sm:text-xs select-none">✦</span>
+                <span className="size-1 rounded-full bg-[#D96B43]" aria-hidden="true" />
               </div>
 
               {/* Clear, Prominent, Legible Meaning */}

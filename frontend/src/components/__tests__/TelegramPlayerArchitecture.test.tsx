@@ -91,8 +91,8 @@ describe('Telegram-Style Compact Player Architecture & UI Design', () => {
     expect(html).toContain('0:04');
     expect(html).toContain('0:55');
 
-    // Verify Telegram Speed Pill
-    expect(html).toContain('1.5X');
+    // Verify Speed Pill
+    expect(html).toContain('1.5×');
 
     // Verify Close & Dismiss
     expect(html).toContain('aria-label="Close and dismiss player"');
@@ -145,8 +145,8 @@ describe('Telegram-Style Compact Player Architecture & UI Design', () => {
     );
 
     expect(html).toContain('animate-eq-1');
-    expect(html).toContain('from-slate-400');
-    expect(html).toContain('to-white');
+    expect(html).toContain('bg-[var(--smriti-saffron)]');
+    expect(html).not.toContain('backdrop-blur');
   });
 
   it('safely handles non-finite duration and prevents Infinity:NaN:NaN fallback', () => {
@@ -198,18 +198,19 @@ describe('Telegram-Style Compact Player Architecture & UI Design', () => {
       />
     );
 
-    // Verify unified curvy container with rounded-[22px] (not too rounded)
-    expect(htmlWithPlayer).toContain('rounded-[22px]');
+    // Verify unified dock container with rounded-2xl (zero glassmorphism)
+    expect(htmlWithPlayer).toContain('rounded-2xl');
+    expect(htmlWithPlayer).toContain('smriti-dock');
     // Verify mid separation progress bar is present between compact player and navigation
     expect(htmlWithPlayer).toContain('aria-label="Seek progress bar"');
     // Verify compact player contents are inside
     expect(htmlWithPlayer).toContain('percentage to Fraction.mp3');
     // Verify navigation tabs are inside
     expect(htmlWithPlayer).toContain('aria-label="Home"');
-    // Verify recorder button transformed to aesthetic Sunset Amber-Coral Play/Pause button according to color theory
+    // Verify recorder button transformed to Midnight Indigo Play/Pause with Terracotta active ring
     expect(htmlWithPlayer).toContain('aria-label="Pause audio"');
-    expect(htmlWithPlayer).toContain('from-amber-500');
-    expect(htmlWithPlayer).toContain('to-rose-500');
+    expect(htmlWithPlayer).toContain('bg-[var(--smriti-brand)]');
+    expect(htmlWithPlayer).toContain('ring-[var(--smriti-saffron)]');
 
     // 2. In normal mode without player: button remains the standard recorder button
     const htmlWithoutPlayer = renderToString(

@@ -1,0 +1,19 @@
+{
+  "name": "SMRITI — Listen. Repeat. Recall. Remember.",
+  "short_name": "SMRITI",
+  "description": "Offline-First Audio Learning & Spaced Repetition Platform",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FAF5EE",
+  "theme_color": "#241F3B",
+  "icons": [
+    {
+      "src": "./logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

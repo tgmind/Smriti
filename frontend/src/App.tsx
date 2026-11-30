@@ -1,17 +1,32 @@
-import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback, lazy, Suspense } from 'react';
 import { TabType, Navigation } from './components/Navigation';
 import { MiniPlayer } from './components/MiniPlayer';
-import { FullScreenPlayer } from './components/FullScreenPlayer';
 import { LibraryTab } from './components/LibraryTab';
-import { DownloadsTab } from './components/DownloadsTab';
-import { ProgressTab } from './components/ProgressTab';
-import { RecordTab } from './components/RecordTab';
-import { ProfileTab } from './components/ProfileTab';
+
+const FullScreenPlayer = lazy(() =>
+  import('./components/FullScreenPlayer').then((m) => ({ default: m.FullScreenPlayer }))
+);
+const DownloadsTab = lazy(() =>
+  import('./components/DownloadsTab').then((m) => ({ default: m.DownloadsTab }))
+);
+const ProgressTab = lazy(() =>
+  import('./components/ProgressTab').then((m) => ({ default: m.ProgressTab }))
+);
+const RecordTab = lazy(() =>
+  import('./components/RecordTab').then((m) => ({ default: m.RecordTab }))
+);
+const ProfileTab = lazy(() =>
+  import('./components/ProfileTab').then((m) => ({ default: m.ProfileTab }))
+);
+const AssessmentModal = lazy(() =>
+  import('./components/AssessmentModal').then((m) => ({ default: m.AssessmentModal }))
+);
 
 import {
   AudioItem,
   Subject,
   RevisionItem,
+  RatingScore,
   DailyStudyStats,
   UserSettings,
   PlaybackState,
@@ -20,13 +35,26 @@ import {
 } from './types';
 import { ArrowLeft, ShieldAlert, Cloud, ChevronRight, HardDrive, ChevronDown, ChevronUp } from 'lucide-react';
 import {
-  DEFAULT_USER_SETTINGS,
   DEFAULT_SUBJECTS,
-  checkStudentStatus
+  checkStudentStatus,
+  getSettingsStorageKey,
+  loadUserSettings,
+  saveUserSettings,
+  recordVerifiedListenInSupabase,
+  submitRecallReviewInSupabase,
+  isSupabaseConfigured,
+  supabase,
+  storeDriveRefreshTokenInVault,
+  bootstrapWorkspaceFromSupabase,
+  saveUserSettingsToSupabase,
+  signOutSupabase
 } from './services/supabase';
 import { bridge } from './services/bridge';
-import { verifiedPlayTracker } from './services/learningEngine';
+import { calculateNextReview, verifiedPlayTracker } from './services/learningEngine';
 import { playCountService } from './services/playCountService';
+import { dataUsageService } from './services/dataUsageService';
+import { syncOutbox } from './services/syncOutbox';
+import { adService } from './services/monetizationService';
 import { getPlayCountTheme } from './utils/playCountColor';
 import { googleDriveService } from './services/googleDrive';
 import { audioStorage } from './services/audioStorage';
@@ -34,6 +62,8 @@ import { networkService } from './services/networkService';
 import { BackgroundSyncBanner, ActiveSyncTask } from './components/BackgroundSyncBanner';
 import { SyncToastState } from './components/SyncStatusToast';
 import { ToastContainer } from './components/ui/ToastContainer';
+import { ErrorBoundary } from './components/ui/ErrorBoundary';
+import { LibraryHydrationSkeleton } from './components/ui/SkeletonLoaders';
 import { toastService, ToastSection } from './services/toastService';
 import { AuthScreen } from './components/AuthScreen';
 
@@ -168,7 +198,7 @@ export const App: React.FC = () => {
     return DEFAULT_SUBJECTS;
   });
 
-  const [revisionItems] = useState<RevisionItem[]>(() => {
+  const [revisionItems, setRevisionItems] = useState<RevisionItem[]>(() => {
     const isGuest = typeof window !== 'undefined' && localStorage.getItem('smriti_guest_mode') === 'true';
     const saved = typeof window !== 'undefined' ? localStorage.getItem(getStorageKey('revisions', isGuest)) : null;
     if (!saved) return [];
@@ -180,6 +210,7 @@ export const App: React.FC = () => {
       return [];
     }
   });
+  const [recallModalItems, setRecallModalItems] = useState<RevisionItem[] | null>(null);
 
   const [dailyStats, setDailyStats] = useState<DailyStudyStats[]>(() => {
     const isGuest = typeof window !== 'undefined' && localStorage.getItem('smriti_guest_mode') === 'true';
@@ -194,30 +225,45 @@ export const App: React.FC = () => {
     }
   });
 
-  const [userSettings, setUserSettings] = useState<UserSettings>(() => {
-    const saved = localStorage.getItem('smriti_settings');
-    return saved ? JSON.parse(saved) : DEFAULT_USER_SETTINGS;
-  });
+  const [userSettings, setUserSettings] = useState<UserSettings>(() =>
+    loadUserSettings(
+      typeof localStorage !== 'undefined' ? localStorage.getItem('smriti_active_uid') : 'guest'
+    )
+  );
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const isDark = userSettings.theme_mode === 'dark';
+    document.documentElement.classList.toggle('theme-dark-sanctum', isDark);
+    try {
+      localStorage.setItem('smriti_theme_mode', userSettings.theme_mode);
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute('content', isDark ? '#121016' : '#FFFFFF');
+    } catch {}
+  }, [userSettings.theme_mode]);
 
   // Auto-tune local cache limit on initial app mount by analyzing device hardware capacity
   useEffect(() => {
+    const activeUid =
+      isGuestMode ? 'guest' : (googleDriveService.getUserProfile()?.email || localStorage.getItem('smriti_active_uid') || 'guest');
     audioStorage.estimateDeviceCapacity().then(estimate => {
       if (estimate?.optimalCacheLimitMB) {
         setUserSettings(prev => {
-          if (!localStorage.getItem('smriti_settings')) {
-            const updated: UserSettings = { ...prev, cache_limit_mb: estimate.optimalCacheLimitMB || 500 };
-            try {
-              localStorage.setItem('smriti_settings', JSON.stringify(updated));
-            } catch {}
+          const scopedKey = getSettingsStorageKey(activeUid);
+          if (!localStorage.getItem(scopedKey) && !localStorage.getItem('smriti_settings')) {
+            const updated: UserSettings = { ...prev, cache_limit_mb: estimate.optimalCacheLimitMB || 250 };
+            saveUserSettings(updated, activeUid);
+            bridge.setCacheLimitMb(updated.cache_limit_mb);
             return updated;
           }
+          bridge.setCacheLimitMb(prev.cache_limit_mb);
           return prev;
         });
       }
     }).catch(err => {
       console.warn('[App] Device cache capacity estimate note:', err);
     });
-  }, []);
+  }, [isGuestMode]);
 
   const [storageInfo, setStorageInfo] = useState<StorageOverview>(() => bridge.getStorageInfo());
 
@@ -228,6 +274,23 @@ export const App: React.FC = () => {
     }).catch(() => {});
   }, [currentTab]);
   const [isDriveConnected, setIsDriveConnected] = useState<boolean>(() => googleDriveService.isConnected());
+
+  // Sync user isolation across playCountService, dataUsageService, adService, and scoped settings
+  useEffect(() => {
+    const uid = isGuestMode ? 'guest' : (googleDriveService.getUserProfile()?.email || 'guest');
+    playCountService.setUserId(uid);
+    adService.setUserId(uid);
+    dataUsageService.setUserId(uid);
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem('smriti_active_uid', uid);
+      } catch {}
+    }
+    const scoped = loadUserSettings(uid);
+    setUserSettings(scoped);
+    bridge.setCacheLimitMb(scoped.cache_limit_mb);
+    bridge.setAudioEffects(scoped.audio_effects);
+  }, [isGuestMode, isDriveConnected]);
   const [isSyncingDrive, setIsSyncingDrive] = useState<boolean>(false);
   const [isUserBlocked, setIsUserBlocked] = useState<boolean>(() => {
     if (typeof window !== 'undefined') {
@@ -393,8 +456,9 @@ export const App: React.FC = () => {
     learningModeActive: false
   });
 
-  // Track listening metrics per session for completed-play rules
+  // Track listening metrics per session with monotonic clock delta
   const currentSessionListeningSeconds = useRef<number>(0);
+  const lastPlaybackTickMsRef = useRef<number | null>(null);
   const completedPlayRecordedForSession = useRef<boolean>(false);
 
   // Synchronized refs to avoid stale closure state during native/bridge events
@@ -435,17 +499,61 @@ export const App: React.FC = () => {
   };
 
   const handleVerifiedPlayCompleted = async (audio: AudioItem) => {
+    const sessionSec = currentSessionListeningSeconds.current;
     // Record study session statistics
-    recordCompletedPlayStats(currentSessionListeningSeconds.current);
+    recordCompletedPlayStats(sessionSec);
 
-    // 1. Instant local optimistic increment + asynchronous Supabase sync
-    const newCount = await playCountService.incrementPlayCount(audio);
+    // 1. Instant local optimistic increment (Supabase increment handled once via idempotent PLAYBACK_EVENT outbox below)
+    const newCount = await playCountService.incrementPlayCount(audio, { syncSupabase: false });
 
     // 2. Android native Room SQLite persistence
     bridge.recordVerifiedFullPlay(audio.id, audio.duration_seconds || 60, playbackState.playbackSpeed);
 
-    // 3. Update React state for all audio items
+    // 3. Enqueue idempotent verified playback event in durable outbox for authoritative DB rollup
     const nowIso = new Date().toISOString();
+    const activeUid = googleDriveService.getUserProfile()?.email || 'guest';
+    if (!isGuestMode) {
+      const eventId =
+        typeof crypto !== 'undefined' && crypto.randomUUID
+          ? crypto.randomUUID()
+          : `evt-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const payload = {
+        eventId,
+        audio,
+        actualSeconds: Math.max(1, sessionSec || audio.duration_seconds || 60),
+        speed: playbackState.playbackSpeed || 1.0,
+        endTs: nowIso,
+      };
+      syncOutbox
+        .enqueue({
+          id: eventId,
+          type: 'PLAYBACK_EVENT',
+          entityKey: audio.id,
+          expectedUserId: activeUid,
+          payload,
+        })
+        .then(() => {
+          if (networkService.isOnline()) {
+            return syncOutbox.flush(activeUid, async (item) => {
+              if (item.type === 'PLAYBACK_EVENT') {
+                await recordVerifiedListenInSupabase({
+                  eventId: item.payload.eventId,
+                  audio: item.payload.audio,
+                  actualSeconds: item.payload.actualSeconds,
+                  completionPct: 100,
+                  isCompleted: true,
+                  speed: item.payload.speed,
+                  startTs: item.payload.endTs,
+                  endTs: item.payload.endTs,
+                });
+              }
+            });
+          }
+        })
+        .catch(() => {});
+    }
+
+    // 4. Update React state for all audio items
     setAudioItems(prev => {
       const updated = prev.map(item =>
         item.id === audio.id
@@ -512,11 +620,12 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    try {
-      localStorage.setItem('smriti_settings', JSON.stringify(userSettings));
-    } catch {}
+    const uid = isGuestMode ? 'guest' : (googleDriveService.getUserProfile()?.email || 'guest');
+    saveUserSettings(userSettings, uid);
     networkService.offline_sync_wifi_only = userSettings.offline_sync_wifi_only;
-  }, [userSettings]);
+    bridge.setCacheLimitMb(userSettings.cache_limit_mb);
+    bridge.setAudioEffects(userSettings.audio_effects);
+  }, [userSettings, isGuestMode]);
 
   // Real-time Network Monitoring & Wi-Fi Only Sync Handshake
   useEffect(() => {
@@ -628,8 +737,13 @@ export const App: React.FC = () => {
           return { ...prev, positionSeconds: pos, durationSeconds: dur };
         });
 
-        // Accumulate active listening seconds
-        currentSessionListeningSeconds.current += 0.25;
+        // Accumulate active listening seconds monotonically (bounded [0, 2.0s] per tick)
+        const nowPerf = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        if (lastPlaybackTickMsRef.current !== null) {
+          const wallDeltaSec = Math.max(0, Math.min(2.0, (nowPerf - lastPlaybackTickMsRef.current) / 1000));
+          currentSessionListeningSeconds.current += wallDeltaSec;
+        }
+        lastPlaybackTickMsRef.current = nowPerf;
 
         // Anti-Cheat Verified Play Coverage Tracking
         const activeAudio = playbackState.currentAudio;
@@ -748,6 +862,9 @@ export const App: React.FC = () => {
     return () => clearInterval(interval);
   }, [playbackState.sleepTimerRemainingSeconds]);
 
+  // Track pause duration for smart auto-rewind on resume
+  const lastPausedAtRef = useRef<number | null>(null);
+
   // Unified Playback Queue Engine Handlers
   const handlePlayQueue = (
     queue: AudioItem[],
@@ -758,43 +875,80 @@ export const App: React.FC = () => {
     const safeIndex = Math.max(0, Math.min(queue.length - 1, startIndex));
     const audio = queue[safeIndex];
 
-    setPlaybackQueue(queue);
-    setCurrentQueueIndex(safeIndex);
+    // Mobile Data Saver Guard: only prompt before downloading an uncached Drive file over Cellular when Wi-Fi Only is active
+    const cellularRestricted =
+      Boolean(audio.google_drive_file_id) &&
+      googleDriveService.isConnected() &&
+      !audio.is_downloaded_offline &&
+      userSettings.offline_sync_wifi_only &&
+      networkService.isCellular() &&
+      !networkService.isCellularSessionOverride();
 
-    currentSessionListeningSeconds.current = 0;
-    completedPlayRecordedForSession.current = false;
+    const startPlaybackNow = () => {
+      setPlaybackQueue(queue);
+      setCurrentQueueIndex(safeIndex);
 
-    const safeDuration = (audio.duration_seconds && Number.isFinite(audio.duration_seconds) && audio.duration_seconds > 0)
-      ? audio.duration_seconds
-      : 60;
+      currentSessionListeningSeconds.current = 0;
+      completedPlayRecordedForSession.current = false;
 
-    // Arm anti-cheat verified play tracker for this track
-    verifiedPlayTracker.setActiveTrack(audio.id, safeDuration);
+      const safeDuration = (audio.duration_seconds && Number.isFinite(audio.duration_seconds) && audio.duration_seconds > 0)
+        ? audio.duration_seconds
+        : 60;
 
-    setPlaybackState(prev => ({
-      ...prev,
-      currentAudio: audio,
-      isPlaying: true,
-      positionSeconds: 0,
-      durationSeconds: safeDuration
-    }));
+      // Arm anti-cheat verified play tracker for this track
+      verifiedPlayTracker.setActiveTrack(audio.id, safeDuration);
 
-    // Update last_listened_at only (play_count is strictly earned via complete verified listen)
-    setAudioItems(prev =>
-      prev.map(item =>
-        item.id === audio.id
-          ? {
-              ...item,
-              last_listened_at: new Date().toISOString()
-            }
-          : item
-      )
-    );
+      setPlaybackState(prev => ({
+        ...prev,
+        currentAudio: audio,
+        isPlaying: true,
+        positionSeconds: 0,
+        durationSeconds: safeDuration
+      }));
 
-    bridge.play(audio, playbackState.playbackSpeed);
-    if (openFullScreen) {
-      setIsFullScreenPlayerOpen(true);
+      // Update last_listened_at only (play_count is strictly earned via complete verified listen)
+      setAudioItems(prev =>
+        prev.map(item =>
+          item.id === audio.id
+            ? {
+                ...item,
+                last_listened_at: new Date().toISOString()
+              }
+            : item
+        )
+      );
+
+      bridge.play(audio, playbackState.playbackSpeed);
+      if (openFullScreen) {
+        setIsFullScreenPlayerOpen(true);
+      }
+    };
+
+    if (cellularRestricted) {
+      audioStorage.getAudioBlob(audio.id).then((cachedBlob) => {
+        if (cachedBlob && cachedBlob.size > 0) {
+          startPlaybackNow();
+        } else {
+          const sizeMb = audio.file_size_bytes > 0
+            ? `${(audio.file_size_bytes / (1024 * 1024)).toFixed(1)} MB`
+            : 'Drive audio';
+          showSyncToast({
+            type: 'wifi_only_paused',
+            title: 'Mobile Data Guard Active',
+            message: `"${audio.title}" (${sizeMb}) is cloud-only and Wi-Fi Only Mode is on.`,
+            actionLabel: 'Stream Once',
+            onAction: () => {
+              networkService.enableMobileDataForSession();
+              startPlaybackNow();
+            },
+            durationMs: 7000
+          });
+        }
+      }).catch(() => startPlaybackNow());
+      return;
     }
+
+    startPlaybackNow();
   };
 
   // Audio Playback Handler (Single tap track row -> sets 1-track queue, plays, and opens FullScreenPlayer)
@@ -823,12 +977,76 @@ export const App: React.FC = () => {
 
   const handleTogglePlay = () => {
     if (playbackState.isPlaying) {
+      lastPausedAtRef.current = Date.now();
       bridge.pause();
       setPlaybackState(prev => ({ ...prev, isPlaying: false }));
     } else if (playbackState.currentAudio) {
+      const pausedMs = lastPausedAtRef.current ? Date.now() - lastPausedAtRef.current : 0;
+      lastPausedAtRef.current = null;
+      const rewindSec = userSettings.auto_rewind_seconds || 0;
+      if (pausedMs >= 2500 && rewindSec > 0 && playbackState.positionSeconds > 1) {
+        const target = Math.max(0, playbackState.positionSeconds - rewindSec);
+        bridge.seek(target);
+        setPlaybackState(prev => ({ ...prev, positionSeconds: target, isPlaying: true }));
+      } else {
+        setPlaybackState(prev => ({ ...prev, isPlaying: true }));
+      }
       bridge.resume();
-      setPlaybackState(prev => ({ ...prev, isPlaying: true }));
     }
+  };
+
+  const handleAddBookmark = (audioId: string, timestampSeconds: number, label?: string) => {
+    const cleanTime = Math.max(0, Math.round(timestampSeconds));
+    const bookmark = {
+      id: `bm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      timestampSeconds: cleanTime,
+      label: label?.trim() || `Key Point @ ${Math.floor(cleanTime / 60)}:${String(cleanTime % 60).padStart(2, '0')}`
+    };
+
+    setAudioItems(prev => {
+      const updated = prev.map(item =>
+        item.id === audioId
+          ? { ...item, bookmarks: [...(item.bookmarks || []), bookmark] }
+          : item
+      );
+      persistAudioItems(updated, isGuestMode);
+      return updated;
+    });
+    setPlaybackState(prev =>
+      prev.currentAudio?.id === audioId
+        ? {
+            ...prev,
+            currentAudio: {
+              ...prev.currentAudio,
+              bookmarks: [...(prev.currentAudio.bookmarks || []), bookmark]
+            }
+          }
+        : prev
+    );
+    toastService.library('Bookmark Saved', bookmark.label, undefined, 2000);
+  };
+
+  const handleRemoveBookmark = (audioId: string, bookmarkId: string) => {
+    setAudioItems(prev => {
+      const updated = prev.map(item =>
+        item.id === audioId
+          ? { ...item, bookmarks: (item.bookmarks || []).filter(b => b.id !== bookmarkId) }
+          : item
+      );
+      persistAudioItems(updated, isGuestMode);
+      return updated;
+    });
+    setPlaybackState(prev =>
+      prev.currentAudio?.id === audioId
+        ? {
+            ...prev,
+            currentAudio: {
+              ...prev.currentAudio,
+              bookmarks: (prev.currentAudio.bookmarks || []).filter(b => b.id !== bookmarkId)
+            }
+          }
+        : prev
+    );
   };
 
   const handleDismissPlayer = () => {
@@ -884,15 +1102,19 @@ export const App: React.FC = () => {
   const handleToggleABLoop = (start?: number, end?: number) => {
     if (start === undefined || end === undefined) {
       setPlaybackState(prev => ({ ...prev, abLoop: null }));
+      bridge.setABLoop(false, 0, 0);
     } else {
+      const s = Math.min(start, end);
+      const e = Math.max(start, end);
       setPlaybackState(prev => ({
         ...prev,
         abLoop: {
           enabled: true,
-          startSeconds: Math.min(start, end),
-          endSeconds: Math.max(start, end)
+          startSeconds: s,
+          endSeconds: e
         }
       }));
+      bridge.setABLoop(true, s, e);
     }
   };
 
@@ -996,10 +1218,12 @@ export const App: React.FC = () => {
           localStorage.removeItem('smriti_daily_stats');
           localStorage.removeItem('smriti_guest_daily_stats');
           localStorage.removeItem('smriti_drive_transfers');
-          // Clear verified learning and play count keys
+          // Clear verified learning, outbox, and play count keys
+          playCountService.purgeAllLocalPlayCounts();
+          syncOutbox.purgeAll().catch(() => {});
           for (let i = localStorage.length - 1; i >= 0; i--) {
             const k = localStorage.key(i);
-            if (k && (k.startsWith('smriti_play_count_') || k.startsWith('smriti_verified_'))) {
+            if (k && (k.startsWith('smriti_play_count_') || k.startsWith('smriti_play_counts_') || k.startsWith('smriti_verified_'))) {
               localStorage.removeItem(k);
             }
           }
@@ -1088,8 +1312,123 @@ export const App: React.FC = () => {
     }
   };
 
-  // Check Google Drive connection status on mount and load cloud data if connected
   useEffect(() => {
+    // Track single-file on-demand cache completions & refresh local storage metrics
+    const unsubCached = bridge.subscribe((eventName, payload: any) => {
+      if (eventName === 'audioCached' && payload?.audioId) {
+        setAudioItems(prev =>
+          prev.map(item =>
+            item.id === payload.audioId ? { ...item, is_downloaded_offline: true } : item
+          )
+        );
+        bridge.getStorageInfoAsync().then(setStorageInfo).catch(() => {});
+      }
+    });
+
+    // Hydrate long-lived Supabase Auth + Encrypted Drive Token Vault + Workspace analytics
+    const applyWorkspaceHydration = async () => {
+      try {
+        const ws = await bootstrapWorkspaceFromSupabase();
+        if (!ws) return;
+
+        if (ws.audioItems.length > 0) {
+          playCountService.hydrateServerCounts(ws.audioItems);
+          setAudioItems(prev => {
+            if (prev.length === 0) return ws.audioItems;
+            const byId = new Map<string, AudioItem>(ws.audioItems.map(a => [a.id, a]));
+            return prev.map(localItem => {
+              const remote = byId.get(localItem.id);
+              const mergedCount = Math.max(
+                Number(localItem.play_count || 0),
+                Number(remote?.play_count || 0),
+                playCountService.getPlayCount(localItem.id, localItem.google_drive_file_id)
+              );
+              return {
+                ...localItem,
+                play_count: mergedCount,
+                last_listened_at: remote?.last_listened_at || localItem.last_listened_at,
+                bookmarks:
+                  (localItem.bookmarks && localItem.bookmarks.length > 0)
+                    ? localItem.bookmarks
+                    : remote?.bookmarks
+              };
+            });
+          });
+        }
+
+        if (ws.dailyStats.length > 0) {
+          setDailyStats(prev => {
+            const byDate = new Map<string, DailyStudyStats>(prev.map(d => [d.study_date, d]));
+            for (const remoteStat of ws.dailyStats) {
+              const existing = byDate.get(remoteStat.study_date);
+              byDate.set(remoteStat.study_date, {
+                study_date: remoteStat.study_date,
+                total_listening_seconds: Math.max(
+                  existing?.total_listening_seconds || 0,
+                  Number(remoteStat.total_listening_seconds || 0)
+                ),
+                completed_plays: Math.max(
+                  existing?.completed_plays || 0,
+                  Number(remoteStat.completed_plays || 0)
+                ),
+                assessments_taken: Math.max(
+                  existing?.assessments_taken || 0,
+                  Number(remoteStat.assessments_taken || 0)
+                ),
+                successful_recalls: Math.max(
+                  existing?.successful_recalls || 0,
+                  Number(remoteStat.successful_recalls || 0)
+                ),
+              });
+            }
+            return Array.from(byDate.values()).sort((a, b) =>
+              b.study_date.localeCompare(a.study_date)
+            );
+          });
+        }
+
+        if (ws.revisionItems.length > 0) {
+          setRevisionItems(prev => {
+            const byId = new Map<string, RevisionItem>(prev.map(r => [r.id, r]));
+            for (const rev of ws.revisionItems) {
+              const existing = byId.get(rev.id);
+              if (!existing || (rev.last_reviewed_at || '') >= (existing.last_reviewed_at || '')) {
+                byId.set(rev.id, rev);
+              }
+            }
+            return Array.from(byId.values());
+          });
+        }
+      } catch (err) {
+        console.warn('[App] Workspace hydration note:', err);
+      }
+    };
+
+    let authSubscription: { unsubscribe: () => void } | null = null;
+    if (isSupabaseConfigured && supabase?.auth?.onAuthStateChange) {
+      const { data } = supabase.auth.onAuthStateChange(async (_event, session) => {
+        if (!session?.user) return;
+        if (session.provider_token) {
+          await googleDriveService.connectWithToken(session.provider_token, 3500).catch(() => {});
+          setIsDriveConnected(true);
+          setIsGuestMode(false);
+          if (typeof localStorage !== 'undefined') {
+            localStorage.removeItem('smriti_guest_mode');
+          }
+        }
+        if (session.provider_refresh_token) {
+          storeDriveRefreshTokenInVault({
+            refreshToken: session.provider_refresh_token,
+            googleEmail: session.user.email,
+          }).catch(() => {});
+        }
+        applyWorkspaceHydration();
+      });
+      authSubscription = data?.subscription || null;
+      applyWorkspaceHydration();
+    }
+
+  // Check Google Drive connection status on mount and load cloud data if connected
     if (googleDriveService.isConnected()) {
       setIsDriveConnected(true);
       googleDriveService.fetchUserProfile().catch(() => {});
@@ -1098,17 +1437,25 @@ export const App: React.FC = () => {
         return googleDriveService.fetchDriveData();
       }).then(data => {
         if (data && data.audioItems) {
-          setAudioItems(data.audioItems.map(item => playCountService.mergeAudioItem(item)));
+          const merged = data.audioItems.map(item => playCountService.mergeAudioItem(item));
+          playCountService.hydrateServerCounts(merged);
+          setAudioItems(merged);
         }
         if (data && data.subjects && data.subjects.length > 0) {
           setSubjects(data.subjects);
         }
+        applyWorkspaceHydration();
       }).catch(err => {
         console.warn('Initial Drive data fetch warning:', err);
       }).finally(() => {
         setIsSyncingDrive(false);
       });
     }
+
+    return () => {
+      unsubCached();
+      authSubscription?.unsubscribe();
+    };
   }, []);
 
   // Save new recording or uploaded audio with real-time progress reporting
@@ -1421,7 +1768,8 @@ export const App: React.FC = () => {
       setUserSettings((prev) => {
         if (prev.offline_sync_wifi_only === offline_sync_wifi_only) return prev;
         const next = { ...prev, offline_sync_wifi_only };
-        localStorage.setItem('smriti_settings', JSON.stringify(next));
+        const uid = isGuestMode ? 'guest' : (googleDriveService.getUserProfile()?.email || 'guest');
+        saveUserSettings(next, uid);
         return next;
       });
     });
@@ -1438,7 +1786,13 @@ export const App: React.FC = () => {
     };
   }, [handleSyncDrive]);
 
+  const [networkTick, setNetworkTick] = useState(0);
+  useEffect(() => {
+    return networkService.subscribe(() => setNetworkTick((n) => n + 1));
+  }, []);
+
   const computedSyncState: 'idle' | 'syncing' | 'waiting_for_wifi' | 'offline' | 'error' | 'disconnected' = useMemo(() => {
+    void networkTick;
     if (!isDriveConnected) return 'disconnected';
     if (isSyncingDrive) return 'syncing';
     if (!networkService.isOnline()) return 'offline';
@@ -1446,13 +1800,16 @@ export const App: React.FC = () => {
       return 'waiting_for_wifi';
     }
     return syncState;
-  }, [isDriveConnected, isSyncingDrive, userSettings.offline_sync_wifi_only, syncState]);
+  }, [isDriveConnected, isSyncingDrive, userSettings.offline_sync_wifi_only, syncState, networkTick]);
 
   const handleUpdateSettings = useCallback(
     (updates: Partial<UserSettings>) => {
       setUserSettings((prev) => {
         const next = { ...prev, ...updates };
-        localStorage.setItem('smriti_settings', JSON.stringify(next));
+        saveUserSettings(next, isGuestMode ? 'guest' : googleDriveService.getUserProfile()?.email || 'guest');
+        if (!isGuestMode) {
+          saveUserSettingsToSupabase(next).catch(() => {});
+        }
         return next;
       });
 
@@ -1494,7 +1851,7 @@ export const App: React.FC = () => {
         }
       }
     },
-    [handleSyncDrive]
+    [handleSyncDrive, isGuestMode]
   );
 
   // Google Drive disconnect trigger: Stops playback, safely purges all local cache/audio files across Android and Web, clears UI to protect privacy
@@ -1523,14 +1880,16 @@ export const App: React.FC = () => {
       // 2. Comprehensive local data purge across Android and Web apps
       await bridge.purgeAllLocalData();
 
-      // 3. Clear Google Drive credentials and tokens
+      // 3. Clear Google Drive credentials, Supabase session, and tokens
       googleDriveService.disconnect();
+      await signOutSupabase();
 
       // 4. Safely clear local account cache
       localStorage.removeItem('smriti_audio_items');
       localStorage.removeItem('smriti_subjects');
       localStorage.removeItem('smriti_revisions');
       localStorage.removeItem('smriti_drive_transfers');
+      localStorage.removeItem('smriti_active_uid');
 
       // 5. Zero data displayed - 100% privacy protection with clean neutral default
       setAudioItems([]);
@@ -2072,6 +2431,10 @@ export const App: React.FC = () => {
     try {
       await audioStorage.deleteAudioBlob(itemToDelete.id).catch(() => {});
       bridge.removeOfflineDownload(itemToDelete.id);
+      googleDriveService.markDeletedTombstone(itemToDelete.id);
+      if (itemToDelete.google_drive_file_id) {
+        googleDriveService.markDeletedTombstone(itemToDelete.google_drive_file_id);
+      }
 
       const syncCheck = networkService.canSync(userSettings.offline_sync_wifi_only);
       if (googleDriveService.isConnected() && !syncCheck.allowed && syncCheck.reason === 'wifi_only_on_cellular') {
@@ -2343,52 +2706,44 @@ export const App: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-[#F8F9FD] text-slate-900 flex flex-col font-sans select-none">
-      {/* Sleek, Non-Blocking Background Sync Banner with animated progress */}
+    <div className="min-h-screen bg-[var(--smriti-canvas)] text-[var(--smriti-ink)] flex flex-col font-sans select-none">
+      {/* Background Sync Banner */}
       <BackgroundSyncBanner
         tasks={activeSyncTasks}
         onDismissTask={dismissSyncTask}
         onRetryTask={handleRetryTask}
       />
 
-      {/* Sleek Auto-Collapsing Guest Mode Floating Banner (Stitch Vedic Sacred Memory) */}
+      {/* Sleek Auto-Collapsing Guest Mode Floating Banner */}
       {!isDriveConnected && isGuestMode && (
-        <div className="w-full max-w-md mx-auto px-4 pt-2.5 pb-1 transition-all duration-500 ease-in-out">
+        <div className="w-full max-w-md mx-auto px-4 pt-2.5 pb-1 transition-all duration-300 ease-in-out">
           <div
             onMouseEnter={handleBannerMouseEnter}
-            className={`relative overflow-hidden bg-[#FFFDF9]/95 backdrop-blur-md border border-[#DFCEB5] shadow-xs hover:border-[#C59B27]/80 transition-all duration-500 ease-in-out ${
+            className={`relative overflow-hidden bg-[var(--smriti-surface)] border border-[var(--smriti-border)] shadow-xs hover:border-[var(--smriti-border-strong)] transition-micro ${
               isGuestBannerExpanded
-                ? 'rounded-2xl p-3.5 shadow-md'
+                ? 'rounded-2xl p-3.5 shadow-sm'
                 : 'rounded-full h-9 px-3 flex items-center justify-between'
             }`}
           >
             {/* Expanded View */}
             {isGuestBannerExpanded ? (
               <div className="w-full animate-in fade-in duration-300">
-                {/* Sacred ornamental micro-accents */}
-                <div className="absolute top-2 left-2 text-[#C59B27]/30 text-[8px] select-none pointer-events-none font-serif">✤</div>
-                <div className="absolute top-2 right-2 text-[#C59B27]/30 text-[8px] select-none pointer-events-none font-serif">✤</div>
-
-                {/* Line 1: Dedicated Full Title Line with Glowing Amber Indicator, Local Only Tag & Collapse Trigger */}
-                <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[#F2E8DC]/80">
+                <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[var(--smriti-border)]">
                   <div className="flex items-center gap-2 pl-0.5 min-w-0">
-                    <span className="relative flex size-2 items-center justify-center shrink-0">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75" />
-                      <span className="relative inline-flex rounded-full size-2 bg-amber-500 ring-2 ring-amber-200/80" />
-                    </span>
-                    <h2 className="text-xs font-bold tracking-wide text-[#1E1B4B] uppercase">
+                    <span className="inline-flex rounded-full size-2 bg-[var(--smriti-saffron)] shrink-0" />
+                    <h2 className="text-xs font-bold tracking-wide text-[var(--smriti-ink)] uppercase">
                       Offline Guest Mode
                     </h2>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-[#F8F3EC] text-[#8B6B1F] border border-[#EADCC8]">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-[var(--smriti-surface-subtle)] text-[var(--smriti-ink-muted)] border border-[var(--smriti-border)]">
                       <HardDrive size={10} className="stroke-[2.2]" />
                       <span>Local Only</span>
                     </span>
                     <button
                       type="button"
                       onClick={() => setIsGuestBannerExpanded(false)}
-                      className="size-5 rounded-full flex items-center justify-center text-[#7C6A53] hover:text-[#1E1B4B] hover:bg-[#FAF6EE] transition-colors cursor-pointer"
+                      className="size-5 rounded-full flex items-center justify-center text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-ink)] hover:bg-[var(--smriti-surface-subtle)] transition-colors cursor-pointer"
                       title="Collapse banner into sleek top bar"
                       aria-label="Collapse banner into sleek top bar"
                     >
@@ -2398,21 +2753,21 @@ export const App: React.FC = () => {
                 </div>
 
                 {/* Line 2: Explanatory Subtitle with comfortable breathing room */}
-                <p className="mt-2 text-[11.5px] leading-relaxed text-[#57534E] pl-0.5 font-normal">
+                <p className="mt-2 text-[11.5px] leading-relaxed text-[var(--smriti-ink-muted)] pl-0.5 font-normal">
                   Audio saved locally on device. Connect Google Drive to sync across devices.
                 </p>
 
                 {/* Line 3: Dedicated Action Buttons at the Bottom */}
-                <div className="mt-2.5 pt-2.5 border-t border-[#F5EFE7] flex items-center justify-between gap-2.5">
+                <div className="mt-2.5 pt-2.5 border-t border-[var(--smriti-border)] flex items-center justify-between gap-2.5">
                   {/* Secondary Pill Button: ← Welcome */}
                   <button
                     type="button"
                     onClick={handleExitGuestMode}
-                    className="group inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full bg-[#FAF5EE] hover:bg-[#F2EADB] active:scale-95 border border-[#DFCEB5] text-[#44403C] hover:text-[#1E1B4B] text-[11.5px] font-medium transition-all shadow-2xs cursor-pointer"
+                    className="group inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--smriti-surface-subtle)] hover:bg-[var(--smriti-surface-tint)] active:scale-95 border border-[var(--smriti-border)] text-[var(--smriti-ink)] text-[11.5px] font-medium transition-micro shadow-2xs cursor-pointer"
                     title="Return to Welcome Screen"
                     aria-label="Return to Welcome Screen"
                   >
-                    <ArrowLeft size={11} className="text-[#8B6B1F] group-hover:-translate-x-0.5 transition-transform stroke-[2.5]" />
+                    <ArrowLeft size={11} className="text-[var(--smriti-ink-muted)] group-hover:-translate-x-0.5 transition-transform stroke-[2.5]" />
                     <span>Welcome</span>
                   </button>
 
@@ -2420,65 +2775,60 @@ export const App: React.FC = () => {
                   <button
                     type="button"
                     onClick={handleConnectDrive}
-                    className="relative group overflow-hidden inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#1E1B4B] hover:bg-[#2A2663] active:scale-95 text-[#FFFDF9] text-[11.5px] font-semibold tracking-wide shadow-xs border border-[#C59B27]/40 hover:border-[#C59B27]/70 transition-all cursor-pointer"
+                    className="relative group overflow-hidden inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[var(--smriti-brand)] text-[var(--smriti-brand-ink)] active:scale-95 text-[11.5px] font-semibold tracking-wide shadow-xs border border-[var(--smriti-border)] transition-micro cursor-pointer"
                     title="Sign in with Google Drive to enable cloud sync"
                     aria-label="Sign in with Google Drive"
                   >
-                    <Cloud size={12} className="text-[#EADCC8] relative z-10" />
+                    <Cloud size={12} className="relative z-10" />
                     <span className="relative z-10 font-medium">Sign In</span>
-                    <ChevronRight size={12} className="text-[#C59B27] group-hover:translate-x-0.5 transition-transform relative z-10" />
+                    <ChevronRight size={12} className="text-[var(--smriti-saffron)] group-hover:translate-x-0.5 transition-transform relative z-10" />
                   </button>
                 </div>
               </div>
             ) : (
-              /* Collapsed Sleek Top Bar (Stitch Screen Design deaee47b51944148b91d0ded4f456824) */
+              /* Collapsed Sleek Top Bar */
               <div className="w-full h-full flex items-center justify-between gap-2 animate-in fade-in duration-300">
-                {/* Left: Glowing amber bead, title & mini local badge */}
                 <button
                   type="button"
                   onClick={() => setIsGuestBannerExpanded(true)}
                   className="flex items-center gap-2 min-w-0 text-left cursor-pointer hover:opacity-85 transition-opacity"
                   title="Click to expand details"
                 >
-                  <span className="relative flex size-2 items-center justify-center shrink-0">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75" />
-                    <span className="relative inline-flex rounded-full size-2 bg-amber-500 ring-2 ring-amber-200/80" />
-                  </span>
-                  <span className="text-[11px] font-bold tracking-wider text-[#1E1B4B] uppercase whitespace-nowrap">
+                  <span className="relative inline-flex rounded-full size-2 bg-[var(--smriti-saffron)] shrink-0" />
+                  <span className="text-[11px] font-bold tracking-wider text-[var(--smriti-ink)] uppercase whitespace-nowrap">
                     <span className="hidden sm:inline">Offline </span>Guest Mode
                   </span>
-                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded-full bg-[#FAF6EE] border border-[#DFCEB5]/80 text-[9px] font-medium text-[#7C6A53] shrink-0">
+                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)] text-[9px] font-medium text-[var(--smriti-ink-muted)] shrink-0">
                     Local
                   </span>
                 </button>
 
-                {/* Right: Tactile mini action pills & expand trigger */}
                 <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
                     onClick={handleExitGuestMode}
-                    className="h-[22px] px-2 rounded-full bg-[#FAF6EE] hover:bg-[#F2EADB] active:scale-95 border border-[#DFCEB5] text-[10px] font-medium text-[#5A4632] flex items-center gap-1 transition-all cursor-pointer shadow-2xs"
+                    className="h-[22px] px-2 rounded-full bg-[var(--smriti-surface-subtle)] hover:bg-[var(--smriti-surface-tint)] active:scale-95 border border-[var(--smriti-border)] text-[10px] font-medium text-[var(--smriti-ink)] flex items-center gap-1 transition-micro cursor-pointer shadow-2xs"
                     title="Return to Welcome Screen"
                     aria-label="Return to Welcome Screen"
                   >
-                    <ArrowLeft size={10} className="text-[#8B6B1F]" />
+                    <ArrowLeft size={10} className="text-[var(--smriti-ink-muted)]" />
                     <span>Welcome</span>
                   </button>
                   <button
                     type="button"
                     onClick={handleConnectDrive}
-                    className="h-[22px] px-2.5 rounded-full bg-[#1E1B4B] hover:bg-[#2A2468] active:scale-95 border border-[#DFCEB5]/70 text-[10px] font-semibold text-[#FFFDF9] flex items-center gap-1 transition-all cursor-pointer shadow-btn-indigo"
+                    className="h-[22px] px-2.5 rounded-full bg-[var(--smriti-brand)] text-[var(--smriti-brand-ink)] active:scale-95 border border-[var(--smriti-border)] text-[10px] font-semibold flex items-center gap-1 transition-micro cursor-pointer"
                     title="Sign in with Google Drive"
                     aria-label="Sign in with Google Drive"
                   >
-                    <Cloud size={10} className="text-[#DFCEB5]" />
+                    <Cloud size={10} />
                     <span>Sign In</span>
                   </button>
-                  <div className="h-3 w-px bg-[#DFCEB5]/70 mx-0.5" />
+                  <div className="h-3 w-px bg-[var(--smriti-border)] mx-0.5" />
                   <button
                     type="button"
                     onClick={() => setIsGuestBannerExpanded(true)}
-                    className="size-5 rounded-full flex items-center justify-center text-[#7C6A53] hover:text-[#1E1B4B] hover:bg-[#FAF6EE] transition-all cursor-pointer active:scale-95"
+                    className="size-5 rounded-full flex items-center justify-center text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-ink)] hover:bg-[var(--smriti-surface-subtle)] transition-micro cursor-pointer active:scale-95"
                     title="Expand offline guest details"
                     aria-label="Expand offline guest details"
                   >
@@ -2497,122 +2847,250 @@ export const App: React.FC = () => {
         isFullScreenPlayerOpen={isFullScreenPlayerOpen}
       />
 
-      {/* Active Tab Screen */}
+      {/* Active Tab Screen (Code-Split + ErrorBoundary Protected) */}
       <main className={`flex-1 w-full max-w-md mx-auto ${playbackState.currentAudio ? 'pb-36 sm:pb-40' : 'pb-24'}`}>
-        {(currentTab === 'library' || currentTab === 'home') && (
-          <LibraryTab
-            audioItems={audioItems}
-            subjects={subjects}
-            initialSubjectId={selectedSubjectForLibrary}
-            forceResetRootKey={forceResetLibraryRootKey}
-            playbackState={playbackState}
-            userSettings={userSettings}
-            isDriveConnected={isDriveConnected}
-            isSyncingDrive={isSyncingDrive}
-            syncState={computedSyncState}
-            onSyncDrive={handleSyncDrive}
-            onConnectDrive={handleConnectDrive}
-            onTogglePlay={handleTogglePlay}
-            onSeek={handleSeek}
-            onSetSpeed={handleSetSpeed}
-            onPlayAudio={handlePlayAudio}
-            onPlayQueue={handlePlayQueue}
-            onToggleFavorite={handleToggleFavorite}
-            onToggleOffline={handleToggleOffline}
-            onGoToRecord={() => setCurrentTab('record')}
-            onNavigateToAccount={handleNavigateToAccount}
-            onCreateSubject={handleCreateSubject}
-            onRenameSubject={handleRenameSubject}
-            onCopySubject={handleCopySubject}
-            onDeleteSubject={handleDeleteSubject}
-            onRenameAudio={handleRenameAudio}
-            onCopyAudio={handleCopyAudio}
-            onMoveAudio={handleMoveAudio}
-            onDeleteAudio={handleDeleteAudio}
-            onSaveAudio={handleSaveAudio}
-            onUpdateSettings={handleUpdateSettings}
-          />
-        )}
+        <ErrorBoundary scopeName="SMRITI Workspace">
+          <Suspense fallback={<LibraryHydrationSkeleton />}>
+            {(currentTab === 'library' || currentTab === 'home') && (
+              <LibraryTab
+                audioItems={audioItems}
+                subjects={subjects}
+                initialSubjectId={selectedSubjectForLibrary}
+                forceResetRootKey={forceResetLibraryRootKey}
+                playbackState={playbackState}
+                userSettings={userSettings}
+                isDriveConnected={isDriveConnected}
+                isSyncingDrive={isSyncingDrive}
+                syncState={computedSyncState}
+                onSyncDrive={handleSyncDrive}
+                onConnectDrive={handleConnectDrive}
+                onTogglePlay={handleTogglePlay}
+                onSeek={handleSeek}
+                onSetSpeed={handleSetSpeed}
+                onPlayAudio={handlePlayAudio}
+                onPlayQueue={handlePlayQueue}
+                onToggleFavorite={handleToggleFavorite}
+                onToggleOffline={handleToggleOffline}
+                onGoToRecord={() => setCurrentTab('record')}
+                onNavigateToAccount={handleNavigateToAccount}
+                onCreateSubject={handleCreateSubject}
+                onRenameSubject={handleRenameSubject}
+                onCopySubject={handleCopySubject}
+                onDeleteSubject={handleDeleteSubject}
+                onRenameAudio={handleRenameAudio}
+                onCopyAudio={handleCopyAudio}
+                onMoveAudio={handleMoveAudio}
+                onDeleteAudio={handleDeleteAudio}
+                onSaveAudio={handleSaveAudio}
+                onUpdateTrimmedAudio={async (audioId, trimmedBlob, durationSeconds, peaks) => {
+                  await audioStorage.enforceLRUEviction(userSettings.cache_limit_mb || 250, trimmedBlob.size);
+                  const existing = audioItems.find((a) => a.id === audioId);
+                  await audioStorage.saveAudioBlob(audioId, trimmedBlob, {
+                    isPinned: Boolean(existing?.is_downloaded_offline),
+                  });
+                  setAudioItems((prev) => {
+                    const updated = prev.map((a) =>
+                      a.id === audioId
+                        ? {
+                            ...a,
+                            duration_seconds: Math.round(durationSeconds),
+                            file_size_bytes: trimmedBlob.size,
+                            waveform_peaks: peaks,
+                          }
+                        : a
+                    );
+                    persistAudioItems(updated, isGuestMode);
+                    return updated;
+                  });
+                  bridge.getStorageInfoAsync().then(setStorageInfo).catch(() => {});
+                }}
+                onUpdateSettings={handleUpdateSettings}
+              />
+            )}
 
-        {currentTab === 'downloads' && (
-          <DownloadsTab
-            audioItems={audioItems}
-            playbackState={playbackState}
-            isDriveConnected={isDriveConnected}
-            isSyncingDrive={isSyncingDrive}
-            onConnectDrive={handleConnectDrive}
-            onSyncDrive={handleSyncDrive}
-            onSyncItemToDrive={handleSyncItemToDrive}
-            onToggleOffline={handleToggleOffline}
-            onDeleteAllDownloads={handleDeleteAllDownloads}
-            onPlayAudio={handlePlayAudio}
-            onNavigateToLibrary={handleNavigateToLibrary}
-          />
-        )}
+            {currentTab === 'downloads' && (
+              <DownloadsTab
+                audioItems={audioItems}
+                playbackState={playbackState}
+                storageInfo={storageInfo}
+                cacheLimitMb={userSettings.cache_limit_mb}
+                onChangeCacheLimitMb={(mb) => handleUpdateSettings({ cache_limit_mb: mb })}
+                onClearStreamingCache={() => handleClearCache(false)}
+                isDriveConnected={isDriveConnected}
+                isSyncingDrive={isSyncingDrive}
+                onConnectDrive={handleConnectDrive}
+                onSyncDrive={handleSyncDrive}
+                onSyncItemToDrive={handleSyncItemToDrive}
+                onToggleOffline={handleToggleOffline}
+                onDeleteAllDownloads={handleDeleteAllDownloads}
+                onPlayAudio={handlePlayAudio}
+                onNavigateToLibrary={handleNavigateToLibrary}
+              />
+            )}
 
-        {currentTab === 'progress' && (
-          <ProgressTab
-            dailyStats={dailyStats}
-            audioItems={audioItems}
-            onPlayAudio={(audio) => handlePlayAudio(audio, audioItems, undefined, true)}
-          />
-        )}
+            {currentTab === 'progress' && (
+              <ProgressTab
+                dailyStats={dailyStats}
+                audioItems={audioItems}
+                revisionItems={revisionItems}
+                dailyGoalMinutes={userSettings.daily_listening_goal_minutes}
+                onPlayAudio={(audio) => handlePlayAudio(audio, audioItems, undefined, true)}
+                onStartRevision={(items) => setRecallModalItems(items)}
+              />
+            )}
 
-        {currentTab === 'record' && (
-          <RecordTab
-            subjects={subjects}
-            onSaveAudio={handleSaveAudio}
-            onCancel={() => setCurrentTab('library')}
-            isDriveConnected={isDriveConnected}
-            onConnectDrive={handleConnectDrive}
-          />
-        )}
+            {currentTab === 'record' && (
+              <RecordTab
+                subjects={subjects}
+                onSaveAudio={handleSaveAudio}
+                onCancel={() => setCurrentTab('library')}
+                isDriveConnected={isDriveConnected}
+                onConnectDrive={handleConnectDrive}
+              />
+            )}
 
-        {currentTab === 'profile' && (
-          <ProfileTab
-            userSettings={userSettings}
-            storageInfo={storageInfo}
-            audioItems={audioItems}
-            revisionItems={revisionItems}
-            dailyStats={dailyStats}
-            isDriveConnected={isDriveConnected}
-            isGuestMode={isGuestMode}
-            isSyncingDrive={isSyncingDrive}
-            onUpdateSettings={handleUpdateSettings}
-            onConnectDrive={handleConnectDrive}
-            onDisconnectDrive={handleDisconnectDrive}
-            onExitGuestMode={handleExitGuestMode}
-            onSyncDrive={handleSyncDrive}
-            onConnectWithToken={handleConnectWithToken}
-            onClearCache={handleClearCache}
-          />
-        )}
+            {currentTab === 'profile' && (
+              <ProfileTab
+                userSettings={userSettings}
+                storageInfo={storageInfo}
+                audioItems={audioItems}
+                revisionItems={revisionItems}
+                dailyStats={dailyStats}
+                isDriveConnected={isDriveConnected}
+                isGuestMode={isGuestMode}
+                isSyncingDrive={isSyncingDrive}
+                onUpdateSettings={handleUpdateSettings}
+                onConnectDrive={handleConnectDrive}
+                onDisconnectDrive={handleDisconnectDrive}
+                onExitGuestMode={handleExitGuestMode}
+                onSyncDrive={handleSyncDrive}
+                onConnectWithToken={handleConnectWithToken}
+                onClearCache={handleClearCache}
+              />
+            )}
+          </Suspense>
+        </ErrorBoundary>
       </main>
+
+      {/* Active Recall Modal (Wired to Player & Revision Schedule) */}
+      {recallModalItems && (
+        <Suspense fallback={null}>
+          <AssessmentModal
+            items={recallModalItems}
+            onClose={() => setRecallModalItems(null)}
+            onRecordRating={(item, rating: RatingScore) => {
+              submitRecallReviewInSupabase(item.id, rating).catch(() => {});
+              setRevisionItems((prev) => {
+                const exists = prev.some((r) => r.id === item.id);
+                const nowIso = new Date().toISOString();
+                const updatedItem: RevisionItem = {
+                  ...item,
+                  ...calculateNextReview(item, rating),
+                  last_rating: rating,
+                  last_reviewed_at: nowIso,
+                };
+                return exists
+                  ? prev.map((r) => (r.id === item.id ? { ...r, ...calculateNextReview(r, rating), last_rating: rating, last_reviewed_at: nowIso } : r))
+                  : [updatedItem, ...prev];
+              });
+              const todayStr = new Date().toISOString().split('T')[0];
+              setDailyStats((prev) => {
+                const idx = prev.findIndex((s) => s.study_date === todayStr);
+                const successInc = rating >= 3 ? 1 : 0;
+                if (idx >= 0) {
+                  return prev.map((s, i) =>
+                    i === idx
+                      ? {
+                          ...s,
+                          assessments_taken: s.assessments_taken + 1,
+                          successful_recalls: s.successful_recalls + successInc,
+                        }
+                      : s
+                  );
+                }
+                return [
+                  {
+                    study_date: todayStr,
+                    total_listening_seconds: 0,
+                    completed_plays: 0,
+                    assessments_taken: 1,
+                    successful_recalls: successInc,
+                  },
+                  ...prev,
+                ];
+              });
+            }}
+          />
+        </Suspense>
+      )}
 
       {/* Full-Screen Study Player Modal */}
       {isFullScreenPlayerOpen && (
-        <FullScreenPlayer
-          playbackState={playbackState}
-          playbackQueue={playbackQueue}
-          currentQueueIndex={currentQueueIndex}
-          audioQueue={playbackQueue.length > 0 ? playbackQueue : audioItems}
-          subjects={subjects}
-          onSelectTrack={(track, index) => {
-            handlePlayQueue(playbackQueue.length > 0 ? playbackQueue : [track], index ?? 0, false);
-          }}
-          onClose={() => setIsFullScreenPlayerOpen(false)}
-          onTogglePlay={handleTogglePlay}
-          onSeek={handleSeek}
-          onSeekRelative={handleSeekRelative}
-          onSetSpeed={handleSetSpeed}
-          onToggleRepeat={handleToggleRepeat}
-          onToggleABLoop={handleToggleABLoop}
-          onSetSleepTimer={handleSetSleepTimer}
-          onToggleFavorite={handleToggleFavorite}
-          onToggleOffline={handleToggleOffline}
-          onNext={handleNextTrack}
-          onPrevious={handlePreviousTrack}
-        />
+        <ErrorBoundary scopeName="Studio Player" onReset={() => setIsFullScreenPlayerOpen(false)}>
+          <Suspense fallback={null}>
+            <FullScreenPlayer
+              playbackState={playbackState}
+              playbackQueue={playbackQueue}
+              currentQueueIndex={currentQueueIndex}
+              audioQueue={playbackQueue.length > 0 ? playbackQueue : audioItems}
+              subjects={subjects}
+              onSelectTrack={(track, index) => {
+                handlePlayQueue(playbackQueue.length > 0 ? playbackQueue : [track], index ?? 0, false);
+              }}
+              onClose={() => setIsFullScreenPlayerOpen(false)}
+              onTogglePlay={handleTogglePlay}
+              onSeek={handleSeek}
+              onSeekRelative={handleSeekRelative}
+              onSetSpeed={handleSetSpeed}
+              onToggleRepeat={handleToggleRepeat}
+              onToggleABLoop={handleToggleABLoop}
+              onSetSleepTimer={handleSetSleepTimer}
+              onToggleFavorite={handleToggleFavorite}
+              onToggleOffline={handleToggleOffline}
+              onNext={handleNextTrack}
+              onPrevious={handlePreviousTrack}
+              onAddBookmark={handleAddBookmark}
+              onRemoveBookmark={handleRemoveBookmark}
+              audioEffects={userSettings.audio_effects}
+              onUpdateAudioEffects={(fxUpdates) =>
+                handleUpdateSettings({
+                  audio_effects: {
+                    eqPreset: userSettings.audio_effects?.eqPreset || 'voice_clarity',
+                    skipSilence: Boolean(userSettings.audio_effects?.skipSilence),
+                    loudnessBoost: Boolean(userSettings.audio_effects?.loudnessBoost),
+                    noiseReductionLevel: userSettings.audio_effects?.noiseReductionLevel || 'balanced',
+                    normalizeOnSave: userSettings.audio_effects?.normalizeOnSave ?? true,
+                    ...fxUpdates,
+                  },
+                })
+              }
+              onOpenRecall={(audio) => {
+                const matching = revisionItems.filter((r) => r.audio_id === audio.id);
+                setRecallModalItems(
+                  matching.length > 0
+                    ? matching
+                    : [
+                        {
+                          id: `recall-${audio.id}`,
+                          assessment_id: `recall-${audio.id}`,
+                          audio_id: audio.id,
+                          audio_title: audio.title,
+                          subject_name: audio.subject_name,
+                          prompt: `Summarize the core teachings or concepts of "${audio.title}" before revealing notes.`,
+                          correct_answer: (audio.key_terms || []).join(', ') || audio.description || audio.title,
+                          assessment_type: 'self_rating',
+                          ease_factor: 2.5,
+                          repetition_count: 0,
+                          interval_days: 1,
+                          next_review_due: new Date().toISOString().split('T')[0],
+                          status: 'learning',
+                        },
+                      ]
+                );
+              }}
+            />
+          </Suspense>
+        </ErrorBoundary>
       )}
 
       {/* Bottom Navigation with Beautifully Attached Telegram-Style Compact Player */}

@@ -99,15 +99,15 @@ jobs:
             exit 1
           fi
 
-          # 2. Execute SECURITY DEFINER RPC (queries public.profiles directly in PostgreSQL)
-          RPC_RES=$(run_curl "$TMP_DIR/rpc.out" "$SUPABASE_URL/rest/v1/rpc/check_user_status" \
+          # 2. Execute public health ping RPC (touches zero PII)
+          RPC_RES=$(run_curl "$TMP_DIR/rpc.out" "$SUPABASE_URL/rest/v1/rpc/rpc_health_ping" \
             -X POST \
             -H "Content-Type: application/json" \
-            -d '{"p_email":"keepalive@smriti.local"}' \
+            -d '{}' \
             "${AUTH_ARGS[@]}")
           RPC_RC="${RPC_RES%%|*}"
           RPC_STATUS="${RPC_RES#*|}"
-          echo "PostgreSQL RPC (check_user_status) -> curl_exit=$RPC_RC http_status=$RPC_STATUS"
+          echo "PostgreSQL RPC (rpc_health_ping) -> curl_exit=$RPC_RC http_status=$RPC_STATUS"
 
           # 3. Check Auth Service Health
           AUTH_RES=$(run_curl "$TMP_DIR/auth.out" "$SUPABASE_URL/auth/v1/health" -H "apikey: $SUPABASE_KEY")
@@ -125,9 +125,9 @@ jobs:
             echo "::error::PostgreSQL RPC call failed at transport level (curl_exit=$RPC_RC)."
             FAILED=1
           elif [ "$RPC_STATUS" = "404" ]; then
-            echo "::warning::check_user_status RPC returned 404 (migration 20261119000001 not present yet); relying on table query."
+            echo "::warning::rpc_health_ping RPC returned 404 (migration 20261130000001 not applied yet); relying on table query."
           elif [ "$RPC_STATUS" != "200" ]; then
-            echo "::error::PostgreSQL RPC check_user_status returned status $RPC_STATUS. Response: $(head -c 300 "$TMP_DIR/rpc.out" 2>/dev/null || true)"
+            echo "::error::PostgreSQL RPC rpc_health_ping returned status $RPC_STATUS. Response: $(head -c 300 "$TMP_DIR/rpc.out" 2>/dev/null || true)"
             FAILED=1
           fi
 
@@ -146,7 +146,7 @@ jobs:
               echo "| Check | curl exit | HTTP status |"
               echo "| :--- | :---: | :---: |"
               echo "| PostgREST \`subjects\` query | $DB_RC | $DB_STATUS |"
-              echo "| PostgreSQL RPC \`check_user_status\` | $RPC_RC | $RPC_STATUS |"
+              echo "| PostgreSQL RPC \`rpc_health_ping\` | $RPC_RC | $RPC_STATUS |"
               echo "| Auth \`/auth/v1/health\` | $AUTH_RC | $AUTH_STATUS |"
             } >> "$GITHUB_STEP_SUMMARY"
           fi

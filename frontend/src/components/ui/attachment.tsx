@@ -147,7 +147,7 @@ export const AttachmentTitle = React.forwardRef<HTMLHeadingElement, AttachmentTi
           size === 'default' && 'text-xs',
           size === 'sm' && 'text-[11px]',
           size === 'xs' && 'text-[10px]',
-          isWorking && 'animate-pulse text-sky-950',
+          isWorking && 'text-[var(--smriti-saffron)] font-semibold',
           state === 'error' && 'text-rose-950 font-bold',
           className
         )}

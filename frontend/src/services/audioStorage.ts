@@ -25,6 +25,7 @@ export interface StorageCapacityEstimate {
   availableBytes: number;
   optimalCacheLimitMB: number;
   recommendedCacheLimitMb?: number;
+  isConstrainedDevice?: boolean;
 }
 
 class AudioStorageManager {
@@ -76,17 +77,29 @@ class AudioStorageManager {
       const usageBytes = estimate.usage || 0;
       const availableBytes = Math.max(0, quotaBytes - usageBytes);
 
-      // Allocate ~8% of available storage, clamped safely between 150 MB and 1000 MB
+      // Check low-RAM / constrained storage device characteristics
+      const deviceMemoryGb =
+        typeof navigator !== 'undefined'
+          ? (navigator as unknown as { deviceMemory?: number }).deviceMemory
+          : undefined;
       const availableMB = availableBytes / (1024 * 1024);
+      const isConstrainedDevice =
+        (typeof deviceMemoryGb === 'number' && deviceMemoryGb <= 3) ||
+        availableMB < 1500;
+
+      // Allocate ~8% of available storage, clamped safely: low-end ceiling 100-150 MB, standard 100-500 MB
       const computedMB = Math.round(availableMB * 0.08);
-      const optimalCacheLimitMB = Math.min(1000, Math.max(150, computedMB));
+      const optimalCacheLimitMB = isConstrainedDevice
+        ? Math.min(100, Math.max(50, computedMB))
+        : Math.min(500, Math.max(100, computedMB));
 
       return {
         quotaBytes,
         usageBytes,
         availableBytes,
         optimalCacheLimitMB,
-        recommendedCacheLimitMb: optimalCacheLimitMB
+        recommendedCacheLimitMb: optimalCacheLimitMB,
+        isConstrainedDevice
       };
     } catch (e) {
       console.warn('[AudioStorage] Device storage estimate warning:', e);

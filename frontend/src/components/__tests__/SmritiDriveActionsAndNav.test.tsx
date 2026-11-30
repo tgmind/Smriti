@@ -106,14 +106,14 @@ describe('Smriti Library UI, Drive Actions & Navigation', () => {
       />
     );
 
-    // Outer container surface styling
-    expect(html).toContain('from-rose-100/95 via-pink-100/85 to-fuchsia-100/80');
-    expect(html).toContain('border-rose-300/80');
+    // Outer Warm Vedic Parchment container surface styling
+    expect(html).toContain('bg-[var(--smriti-surface-tint)]');
+    expect(html).toContain('border-[var(--smriti-border)]');
     expect(html).toContain('rounded-3xl');
 
-    // Inner folder cards styling
-    expect(html).toContain('bg-white/95');
-    expect(html).toContain('border-rose-200/90');
+    // Inner solid matte folder cards styling (no rose-pink or glassmorphism)
+    expect(html).toContain('bg-[var(--smriti-surface)]');
+    expect(html).not.toContain('from-rose-100/95');
   });
 
   it('renders three-dots overflow menu button on folder cards', () => {

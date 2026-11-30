@@ -12,7 +12,7 @@
     <uses-permission android:name="android.permission.VIBRATE" />
 
     <application
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
@@ -21,6 +21,16 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Smriti"
         android:hardwareAccelerated="true">
+
+        <!-- Pre-arranged AdMob marker; uncomment APPLICATION_ID when adding play-services-ads and real IDs -->
+        <meta-data
+            android:name="smriti.admob.app_id_placeholder"
+            android:value="${admobAppId}" />
+        <!--
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="@string/admob_app_id" />
+        -->
 
         <activity
             android:name=".MainActivity"

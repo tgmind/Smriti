@@ -23,8 +23,9 @@ describe('ToastContainer UI Component', () => {
     expect(html).toContain('Press back again to exit.');
     expect(html).toContain('rounded-full');
     expect(html).toContain('px-4 py-2.5');
-    expect(html).toContain('bg-slate-900/95');
-    expect(html).toContain('border-slate-700/80');
+    expect(html).toContain('bg-[#241F3B]');
+    expect(html).toContain('border-[#3F3750]');
+    expect(html).not.toContain('backdrop-blur');
     // Micro-toast without action should NOT render a close (X) button
     expect(html).not.toContain('aria-label="Dismiss notification"');
   });

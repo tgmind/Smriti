@@ -87,6 +87,16 @@ class PlayCountService {
     return 0;
   }
 
+  public getLastPlayedAt(audioId: string, googleDriveFileId?: string): string | undefined {
+    if (!this.initialized) this.loadFromStorage();
+    const byId = this.memoryCache.get(audioId)?.lastPlayedAt;
+    if (byId) return byId;
+    if (googleDriveFileId) {
+      return this.memoryCache.get(googleDriveFileId)?.lastPlayedAt;
+    }
+    return undefined;
+  }
+
   /**
    * Merges an audio item's play_count with the local cache and returns updated item.
    * Merge rule: Math.max(existingOrDriveCount, localCachedCount).
@@ -118,10 +128,14 @@ class PlayCountService {
   }
 
   /**
-   * Optimistically increments play count by +1, saves to local storage immediately (0ms latency),
-   * and fires Supabase background RPC sync.
+   * Optimistically increments play count by +1 and saves to local storage immediately (0ms latency).
+   * Pass `{ syncSupabase: true }` only when the caller does NOT already enqueue an authoritative
+   * PLAYBACK_EVENT via syncOutbox/rpc_record_verified_listen (prevents double-counting in Supabase).
    */
-  public async incrementPlayCount(audio: AudioItem): Promise<number> {
+  public async incrementPlayCount(
+    audio: AudioItem,
+    options?: { syncSupabase?: boolean }
+  ): Promise<number> {
     if (!this.initialized) this.loadFromStorage();
 
     const currentCount = Math.max(audio.play_count || 0, this.getPlayCount(audio.id, audio.google_drive_file_id));
@@ -135,22 +149,97 @@ class PlayCountService {
     }
     this.persistToStorage();
 
-    // 2. Asynchronous background sync to Supabase (does not block UI)
-    incrementAudioPlayCountInSupabase(audio, 1)
-      .then((serverUpdatedCount) => {
-        if (typeof serverUpdatedCount === 'number' && serverUpdatedCount > newCount) {
-          this.memoryCache.set(audio.id, { playCount: serverUpdatedCount, lastPlayedAt: nowIso });
-          if (audio.google_drive_file_id) {
-            this.memoryCache.set(audio.google_drive_file_id, { playCount: serverUpdatedCount, lastPlayedAt: nowIso });
+    // 2. Optional direct background sync for standalone callers outside syncOutbox
+    if (options?.syncSupabase) {
+      incrementAudioPlayCountInSupabase(audio, 1)
+        .then((serverUpdatedCount) => {
+          if (typeof serverUpdatedCount === 'number' && serverUpdatedCount > newCount) {
+            this.memoryCache.set(audio.id, { playCount: serverUpdatedCount, lastPlayedAt: nowIso });
+            if (audio.google_drive_file_id) {
+              this.memoryCache.set(audio.google_drive_file_id, { playCount: serverUpdatedCount, lastPlayedAt: nowIso });
+            }
+            this.persistToStorage();
           }
-          this.persistToStorage();
-        }
-      })
-      .catch((err) => {
-        console.warn('[PlayCountService] Supabase background sync notice:', err);
-      });
+        })
+        .catch((err) => {
+          console.warn('[PlayCountService] Supabase background sync notice:', err);
+        });
+    }
 
     return newCount;
+  }
+
+  /**
+   * Monotonically hydrates server-authoritative play counts into the local cache
+   * without regressing higher local counts awaiting outbox flush.
+   */
+  public hydrateServerCounts(
+    items: Array<{
+      id: string;
+      google_drive_file_id?: string | null;
+      play_count?: number | null;
+      last_listened_at?: string | null;
+      last_played_at?: string | null;
+    }>
+  ): void {
+    if (!this.initialized) this.loadFromStorage();
+    let changed = false;
+
+    for (const item of items) {
+      const serverCount = Number(item.play_count || 0);
+      const localCount = this.getPlayCount(item.id, item.google_drive_file_id || undefined);
+      const mergedCount = Math.max(serverCount, localCount);
+      const lastPlayedAt =
+        item.last_listened_at ||
+        item.last_played_at ||
+        this.getLastPlayedAt(item.id, item.google_drive_file_id || undefined) ||
+        new Date().toISOString();
+
+      if (mergedCount > 0 && mergedCount !== localCount) {
+        const entry = { playCount: mergedCount, lastPlayedAt };
+        this.memoryCache.set(item.id, entry);
+        if (item.google_drive_file_id) {
+          this.memoryCache.set(item.google_drive_file_id, entry);
+        }
+        changed = true;
+      }
+    }
+
+    if (changed) {
+      this.persistToStorage();
+    }
+  }
+
+  /**
+   * Clears cached play counts for the active user and memory cache (used on Cache Clear / Disconnect).
+   */
+  public clearCurrentUserCache(): void {
+    this.memoryCache.clear();
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.removeItem(this.getStorageKey());
+      } catch {
+        // Ignore
+      }
+    }
+  }
+
+  public purgeAllLocalPlayCounts(): void {
+    this.memoryCache.clear();
+    if (typeof localStorage !== 'undefined') {
+      try {
+        const keysToRemove: string[] = [];
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && k.startsWith(STORAGE_PREFIX)) {
+            keysToRemove.push(k);
+          }
+        }
+        keysToRemove.forEach((k) => localStorage.removeItem(k));
+      } catch {
+        // Ignore
+      }
+    }
   }
 }
 

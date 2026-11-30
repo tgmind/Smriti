@@ -165,7 +165,7 @@ export const RangeSlider = React.forwardRef<HTMLDivElement, RangeSliderProps>(
         )}
       >
         {/* Background Track */}
-        <div className="relative w-full h-2.5 rounded-full bg-slate-200/90 border border-slate-300/80 overflow-hidden shadow-inner">
+        <div className="relative w-full h-2.5 rounded-full bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)] overflow-hidden">
           {/* Active Highlight Range Bar */}
           <div
             onPointerDown={handlePointerDownRange}
@@ -185,7 +185,7 @@ export const RangeSlider = React.forwardRef<HTMLDivElement, RangeSliderProps>(
         {/* Live Playback Position Indicator */}
         {playbackPercent !== null && (
           <div
-            className="absolute top-1/2 -translate-y-1/2 w-1.5 h-4 rounded-full bg-emerald-500 border border-white shadow-xs z-10 pointer-events-none -translate-x-1/2"
+            className="absolute top-1/2 -translate-y-1/2 w-1.5 h-4 rounded-full bg-[var(--smriti-emerald)] border border-[var(--smriti-surface)] shadow-xs z-10 pointer-events-none -translate-x-1/2"
             style={{ left: `${playbackPercent}%` }}
             title={`Playback: ${formatDuration(currentPlaybackPosition || 0)}`}
           />
@@ -195,10 +195,10 @@ export const RangeSlider = React.forwardRef<HTMLDivElement, RangeSliderProps>(
         <div
           onPointerDown={(e) => handlePointerDownHandle('start', e)}
           className={cn(
-            'absolute top-1/2 -translate-y-1/2 -ml-3.5 size-7 rounded-full bg-white border-2 border-amber-500 shadow-md flex items-center justify-center font-mono font-extrabold text-[10px] text-amber-900 cursor-ew-resize hover:scale-115 active:scale-120 transition-all select-none',
+            'absolute top-1/2 -translate-y-1/2 -ml-3.5 size-7 rounded-full bg-[var(--smriti-surface)] border-2 border-[var(--smriti-saffron)] shadow-md flex items-center justify-center font-mono font-extrabold text-[10px] text-[var(--smriti-saffron)] cursor-ew-resize hover:scale-115 active:scale-120 transition-all select-none',
             draggingHandle === 'start'
-              ? 'scale-120 ring-4 ring-amber-400/30 z-30'
-              : 'z-20 hover:z-30 hover:border-amber-600'
+              ? 'scale-120 ring-4 ring-[var(--smriti-saffron)]/30 z-30'
+              : 'z-20 hover:z-30'
           )}
           style={{ left: `${startPercent}%` }}
           aria-label="Loop Start Handle (A)"
@@ -206,7 +206,7 @@ export const RangeSlider = React.forwardRef<HTMLDivElement, RangeSliderProps>(
         >
           A
           {draggingHandle === 'start' && (
-            <div className="absolute -top-7 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded bg-slate-900 text-white font-mono text-[9px] font-bold shadow-md whitespace-nowrap pointer-events-none after:content-[''] after:absolute after:top-full after:left-1/2 after:-translate-x-1/2 after:border-4 after:border-transparent after:border-t-slate-900">
+            <div className="absolute -top-7 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded bg-[var(--smriti-brand)] text-[var(--smriti-brand-ink)] font-mono text-[9px] font-bold shadow-md whitespace-nowrap pointer-events-none">
               {formatDuration(safeStart)}
             </div>
           )}
@@ -216,10 +216,10 @@ export const RangeSlider = React.forwardRef<HTMLDivElement, RangeSliderProps>(
         <div
           onPointerDown={(e) => handlePointerDownHandle('end', e)}
           className={cn(
-            'absolute top-1/2 -translate-y-1/2 -ml-3.5 size-7 rounded-full bg-white border-2 border-amber-500 shadow-md flex items-center justify-center font-mono font-extrabold text-[10px] text-amber-900 cursor-ew-resize hover:scale-115 active:scale-120 transition-all select-none',
+            'absolute top-1/2 -translate-y-1/2 -ml-3.5 size-7 rounded-full bg-[var(--smriti-surface)] border-2 border-[var(--smriti-saffron)] shadow-md flex items-center justify-center font-mono font-extrabold text-[10px] text-[var(--smriti-saffron)] cursor-ew-resize hover:scale-115 active:scale-120 transition-all select-none',
             draggingHandle === 'end'
-              ? 'scale-120 ring-4 ring-amber-400/30 z-30'
-              : 'z-20 hover:z-30 hover:border-amber-600'
+              ? 'scale-120 ring-4 ring-[var(--smriti-saffron)]/30 z-30'
+              : 'z-20 hover:z-30'
           )}
           style={{ left: `${endPercent}%` }}
           aria-label="Loop End Handle (B)"
@@ -227,7 +227,7 @@ export const RangeSlider = React.forwardRef<HTMLDivElement, RangeSliderProps>(
         >
           B
           {draggingHandle === 'end' && (
-            <div className="absolute -top-7 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded bg-slate-900 text-white font-mono text-[9px] font-bold shadow-md whitespace-nowrap pointer-events-none after:content-[''] after:absolute after:top-full after:left-1/2 after:-translate-x-1/2 after:border-4 after:border-transparent after:border-t-slate-900">
+            <div className="absolute -top-7 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded bg-[var(--smriti-brand)] text-[var(--smriti-brand-ink)] font-mono text-[9px] font-bold shadow-md whitespace-nowrap pointer-events-none">
               {formatDuration(safeEnd)}
             </div>
           )}
