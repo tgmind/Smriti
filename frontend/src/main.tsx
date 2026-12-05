@@ -277,4 +277,20 @@ if (typeof document !== 'undefined') {
     );
     (window as unknown as { __smritiMarkMounted?: () => void }).__smritiMarkMounted?.();
   }
+
+  // Register PWA Service Worker only on HTTP/HTTPS web origins (never inside native Android WebView APK)
+  if (
+    typeof window !== 'undefined' &&
+    'serviceWorker' in navigator &&
+    !(window as unknown as { SmritiBridge?: unknown }).SmritiBridge &&
+    window.location.hostname !== 'appassets.androidplatform.net' &&
+    !window.location.pathname.includes('/assets/dist/') &&
+    (window.location.protocol === 'https:' || window.location.hostname === 'localhost')
+  ) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch((err) => {
+        console.warn('Service worker registration skipped:', err);
+      });
+    });
+  }
 }

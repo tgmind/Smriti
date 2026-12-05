@@ -113,6 +113,8 @@ html, body {
   background-color: var(--smriti-canvas);
   color: var(--smriti-ink);
   font-family: var(--font-sans);
+  min-height: 100dvh;
+  overscroll-behavior-y: contain;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   transition: background-color 220ms var(--ease-smriti), color 220ms var(--ease-smriti);
