@@ -18,7 +18,7 @@ type NetworkStateProvider = () => {
 
 class DataUsageService {
   private listeners: Set<(snapshot: MobileDataUsageSnapshot) => void> = new Set();
-  private userId: string = 'guest';
+  private userId: string = 'local';
   private cache: PersistedUsage | null = null;
   private networkProvider: NetworkStateProvider | null = null;
 
@@ -53,11 +53,11 @@ class DataUsageService {
   }
 
   private getStorageKey(): string {
-    return `${STORAGE_KEY_PREFIX}_${this.userId || 'guest'}`;
+    return `${STORAGE_KEY_PREFIX}_${this.userId || 'local'}`;
   }
 
   public setUserId(uid?: string | null): void {
-    const normalized = uid && uid.trim() ? uid.trim() : 'guest';
+    const normalized = uid && uid.trim() ? uid.trim() : 'local';
     if (normalized === this.userId && this.cache) return;
     this.userId = normalized;
     this.cache = null;

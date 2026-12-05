@@ -47,7 +47,7 @@ class NetworkService {
   constructor() {
     if (typeof localStorage !== 'undefined') {
       try {
-        const uid = localStorage.getItem('smriti_active_uid') || 'guest';
+        const uid = localStorage.getItem('smriti_active_uid') || 'local';
         const stored =
           localStorage.getItem(`smriti_settings_${uid}`) ||
           localStorage.getItem('smriti_settings') ||
@@ -201,7 +201,7 @@ class NetworkService {
   private persistWifiOnlySetting(wifiOnly: boolean) {
     if (typeof localStorage !== 'undefined') {
       try {
-        const uid = localStorage.getItem('smriti_active_uid') || 'guest';
+        const uid = localStorage.getItem('smriti_active_uid') || 'local';
         const scopedKey = `smriti_settings_${uid}`;
         const stored = localStorage.getItem(scopedKey) || localStorage.getItem('smriti_user_settings');
         const settings = stored ? JSON.parse(stored) : {};

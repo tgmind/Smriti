@@ -26,11 +26,11 @@ const DEFAULT_FOCUS_PASS_DURATION_MS = 24 * 60 * 60 * 1000; // 24 hours
 let adsenseScriptInjected = false;
 
 class AdService {
-  private currentUserId = 'guest';
+  private currentUserId = 'local';
   private listeners: Set<() => void> = new Set();
 
   public setUserId(userId?: string | null) {
-    this.currentUserId = userId && userId.trim() ? userId.trim() : 'guest';
+    this.currentUserId = userId && userId.trim() ? userId.trim() : 'local';
     this.emit();
   }
 

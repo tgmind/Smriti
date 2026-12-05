@@ -195,7 +195,7 @@ class SyncOutboxService {
       id,
       type: params.type,
       entityKey: params.entityKey,
-      expectedUserId: params.expectedUserId || 'guest',
+      expectedUserId: params.expectedUserId || 'local',
       payload: params.payload,
       createdAt: now,
       attempts: 0,

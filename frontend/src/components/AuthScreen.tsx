@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import {
   HardDrive,
   ArrowRight,
-  WifiOff,
   Lock,
   ShieldAlert
 } from 'lucide-react';
@@ -21,12 +20,10 @@ import { SacredMandala } from './ui/SacredMandala';
 
 export interface AuthScreenProps {
   onAuthenticated: () => void;
-  onExploreGuest: () => void;
 }
 
 export const AuthScreen: React.FC<AuthScreenProps> = ({
-  onAuthenticated,
-  onExploreGuest
+  onAuthenticated
 }) => {
   const [loading, setLoading] = useState(false);
   const [isBlocked, setIsBlocked] = useState<boolean>(() => {
@@ -53,9 +50,16 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     return 'Your student account has been suspended by the administrator.';
   });
 
-  // Check locally cached block status on mount
+  // Check locally cached block status & purge any legacy guest keys on mount
   useEffect(() => {
     try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.removeItem('smriti_guest_mode');
+        localStorage.removeItem('smriti_guest_subjects');
+        localStorage.removeItem('smriti_guest_audio_items');
+        localStorage.removeItem('smriti_guest_revisions');
+        localStorage.removeItem('smriti_guest_daily_stats');
+      }
       if (localStorage.getItem('smriti_blocked_user') === 'true') {
         setIsBlocked(true);
         setBlockedReason(
@@ -150,11 +154,6 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       // 5. Ensure dedicated 'My Drive/Smriti' folder hierarchy exists (metadata only — never batch downloads files)
       await googleDriveService.ensureSmritiFolderHierarchy();
 
-      // Clear guest flag upon successful Google authentication
-      if (typeof window !== 'undefined') {
-        localStorage.removeItem('smriti_guest_mode');
-      }
-
       onAuthenticated();
     } catch (err: any) {
       console.error('[AuthScreen] Google Sign-In error:', err);
@@ -164,13 +163,6 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     } finally {
       setLoading(false);
     }
-  };
-
-  const handleGuestMode = () => {
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('smriti_guest_mode', 'true');
-    }
-    onExploreGuest();
   };
 
   if (isBlocked) {
@@ -355,8 +347,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
           </div>
         </div>
 
-        {/* 3. PREMIUM ACTION UNIT AT THE VERY BOTTOM: Google Login Button & Guest Mode */}
-        <footer className="w-full shrink-0 flex flex-col items-center gap-1 sm:gap-1.5 mt-auto pt-[clamp(0.4rem,1.2vh,0.85rem)]">
+        {/* 3. PRIMARY ACTION UNIT AT THE VERY BOTTOM: Google Sign-In */}
+        <footer className="w-full shrink-0 flex flex-col items-center gap-1.5 sm:gap-2 mt-auto pt-[clamp(0.4rem,1.2vh,0.85rem)]">
           {/* Primary Action Button (Midnight Indigo with Circular Arrow Right) */}
           <button
             onClick={handleGoogleSignIn}
@@ -388,15 +380,10 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             )}
           </button>
 
-          {/* Secondary Guest Login */}
-          <button
-            onClick={handleGuestMode}
-            className="w-full py-1 px-3 rounded-full text-[clamp(0.64rem,1.25vh,0.75rem)] font-medium text-[#7A6F66] hover:text-[#1C1613] transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
-          >
-            <WifiOff size={11.5} className="text-[#8E7E73]" />
-            <span>Explore as Guest (Offline Storage Only)</span>
-            <ArrowRight size={11.5} className="text-[#8E7E73]" />
-          </button>
+          <p className="w-full py-0.5 px-3 text-[clamp(0.62rem,1.2vh,0.72rem)] font-medium text-[#7A6F66] flex items-center justify-center gap-1.5">
+            <Lock size={11} className="text-[#1B6E4A] shrink-0" />
+            <span>Sign in with Google to unlock your private Drive vault</span>
+          </p>
         </footer>
       </div>
     </div>

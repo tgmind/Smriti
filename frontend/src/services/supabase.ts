@@ -48,8 +48,21 @@ export const DEFAULT_USER_SETTINGS: UserSettings = {
 
 // Account-Scoped Settings Persistence //
 
+export const THEME_SCHEMA_V2_KEY = 'smriti_theme_schema_v2';
+
+export function normalizeThemeMode(
+  rawMode: unknown,
+  isV2Migrated: boolean
+): 'light' | 'dark' {
+  if (!isV2Migrated) {
+    // Migrate pre-v2 legacy 'dark' or 'system' defaults cleanly to Crisp White Light UI
+    return 'light';
+  }
+  return rawMode === 'dark' ? 'dark' : 'light';
+}
+
 export function getSettingsStorageKey(userId?: string | null): string {
-  const uid = userId && userId.trim() ? userId.trim() : 'guest';
+  const uid = userId && userId.trim() ? userId.trim() : 'local';
   return `smriti_settings_${uid}`;
 }
 
@@ -57,14 +70,31 @@ export function loadUserSettings(userId?: string | null): UserSettings {
   if (typeof localStorage === 'undefined') return { ...DEFAULT_USER_SETTINGS };
   const scopedKey = getSettingsStorageKey(userId);
   try {
+    const isV2Migrated = localStorage.getItem(THEME_SCHEMA_V2_KEY) === '1';
     const raw =
       localStorage.getItem(scopedKey) ||
       localStorage.getItem('smriti_settings') ||
       localStorage.getItem('smriti_user_settings');
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      return { ...DEFAULT_USER_SETTINGS, ...parsed };
+    const parsed = raw ? JSON.parse(raw) : {};
+    const merged: UserSettings = {
+      ...DEFAULT_USER_SETTINGS,
+      ...(parsed && typeof parsed === 'object' ? parsed : {}),
+    };
+    merged.theme_mode = normalizeThemeMode(merged.theme_mode, isV2Migrated);
+
+    if (!isV2Migrated) {
+      localStorage.setItem(THEME_SCHEMA_V2_KEY, '1');
+      localStorage.setItem('smriti_theme_mode', merged.theme_mode);
+      if (raw) {
+        const migratedJson = JSON.stringify(merged);
+        localStorage.setItem(scopedKey, migratedJson);
+        localStorage.setItem('smriti_user_settings', migratedJson);
+        if (localStorage.getItem('smriti_settings')) {
+          localStorage.setItem('smriti_settings', migratedJson);
+        }
+      }
     }
+    return merged;
   } catch {
     // Ignore parse errors
   }
@@ -74,11 +104,17 @@ export function loadUserSettings(userId?: string | null): UserSettings {
 export function saveUserSettings(settings: UserSettings, userId?: string | null): void {
   if (typeof localStorage === 'undefined') return;
   const scopedKey = getSettingsStorageKey(userId);
+  const normalized: UserSettings = {
+    ...settings,
+    theme_mode: settings.theme_mode === 'dark' ? 'dark' : 'light',
+  };
   try {
-    const json = JSON.stringify(settings);
+    const json = JSON.stringify(normalized);
     localStorage.setItem(scopedKey, json);
     // Keep legacy key mirrored so older background utilities stay consistent
     localStorage.setItem('smriti_user_settings', json);
+    localStorage.setItem(THEME_SCHEMA_V2_KEY, '1');
+    localStorage.setItem('smriti_theme_mode', normalized.theme_mode);
   } catch {
     // Ignore quota errors
   }
@@ -203,9 +239,16 @@ export async function bootstrapWorkspaceFromSupabase(): Promise<BootstrappedWork
     if (error || !data) {
       return null;
     }
+    const normalizedSettings = data.settings
+      ? {
+          ...data.settings,
+          theme_mode: data.settings.theme_mode === 'dark' ? 'dark' as const : 'light' as const,
+        }
+      : null;
+
     return {
       profile: data.profile || null,
-      settings: data.settings || null,
+      settings: normalizedSettings,
       subjects: Array.isArray(data.subjects) ? data.subjects : [],
       audioItems: Array.isArray(data.audio_items) ? data.audio_items : [],
       revisionItems: Array.isArray(data.revision_schedule) ? data.revision_schedule : [],
@@ -479,7 +522,8 @@ export async function syncStudentProfileWithSupabase(profile: {
     if (data && typeof data === 'object') {
       const isBlocked = Boolean(data.is_blocked);
       const blockedReason = data.blocked_reason || 'Your account has been suspended by the administrator.';
-      const role = data.role || 'student';
+    const rawRole = data.role || 'student';
+    const role: UserStatus['role'] = rawRole === 'admin' || rawRole === 'teacher' ? rawRole : 'student';
 
       try {
         if (isBlocked) {
@@ -548,7 +592,8 @@ export async function checkStudentStatus(_email?: string): Promise<UserStatus> {
     if (data && typeof data === 'object') {
       const isBlocked = Boolean(data.is_blocked);
       const blockedReason = data.blocked_reason || 'Your account has been suspended by the administrator.';
-      const role = data.role || 'student';
+    const rawRole = data.role || 'student';
+    const role: UserStatus['role'] = rawRole === 'admin' || rawRole === 'teacher' ? rawRole : 'student';
 
       try {
         if (isBlocked) {

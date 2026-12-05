@@ -461,19 +461,19 @@ export const DownloadsTab: React.FC<DownloadsTabProps> = ({
                   <div className="flex items-center gap-1.5 shrink-0">
                     {/* Offline ready check badge */}
                     <span
-                      className="size-7 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center border border-emerald-200/60 shadow-2xs"
+                      className="size-7 rounded-lg bg-[var(--smriti-emerald)]/12 text-[var(--smriti-emerald)] flex items-center justify-center border border-[var(--smriti-emerald)]/30 shadow-2xs"
                       title="Stored in local storage for offline playback"
                     >
-                      <CheckCircle2 size={15} className="text-emerald-600" />
+                      <CheckCircle2 size={15} />
                     </span>
 
                     {/* Single Play / Pause Button */}
                     <button
                       onClick={() => onPlayAudio(audio)}
-                      className={`size-8 rounded-full flex items-center justify-center text-white transition-all active:scale-90 shadow-xs cursor-pointer ${
+                      className={`size-8 rounded-full flex items-center justify-center transition-all active:scale-90 shadow-xs cursor-pointer ${
                         isPlayingThis
-                          ? 'bg-emerald-600 hover:bg-emerald-700'
-                          : 'bg-slate-950 hover:bg-slate-800'
+                          ? 'bg-[var(--smriti-emerald)] text-white hover:opacity-90'
+                          : 'bg-[var(--smriti-brand)] text-[var(--smriti-brand-ink)] hover:opacity-90'
                       }`}
                       aria-label={isPlayingThis ? `Pause ${audio.title}` : `Play ${audio.title}`}
                       title={isPlayingThis ? 'Pause' : 'Play'}
@@ -492,7 +492,7 @@ export const DownloadsTab: React.FC<DownloadsTabProps> = ({
                         onToggleOffline(audio);
                         toastService.downloads('Offline Download Removed', `"${audio.title}" removed from device cache.`);
                       }}
-                      className="size-8 rounded-lg hover:bg-rose-50 text-slate-400 hover:text-rose-600 flex items-center justify-center transition-colors cursor-pointer"
+                      className="size-8 rounded-lg hover:bg-[var(--smriti-rose)]/12 text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-rose)] flex items-center justify-center transition-colors cursor-pointer"
                       title="Remove from offline storage"
                       aria-label={`Remove ${audio.title} from offline downloads`}
                     >
@@ -520,25 +520,25 @@ export const DownloadsTab: React.FC<DownloadsTabProps> = ({
               }
             }}
           >
-            <div className="w-full max-w-sm bg-white rounded-3xl p-5 sm:p-6 space-y-4 shadow-2xl border border-slate-200/90 my-auto max-h-[85vh] overflow-y-auto animate-in zoom-in-95 duration-200">
+            <div className="w-full max-w-sm bg-[var(--smriti-surface)] rounded-3xl p-5 sm:p-6 space-y-4 shadow-2xl border border-[var(--smriti-border)] my-auto max-h-[85vh] overflow-y-auto animate-in zoom-in-95 duration-200">
               <div className="flex items-center gap-3">
-                <div className="size-10 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0 shadow-2xs">
+                <div className="size-10 rounded-2xl bg-[var(--smriti-rose)]/12 text-[var(--smriti-rose)] border border-[var(--smriti-rose)]/25 flex items-center justify-center shrink-0 shadow-2xs">
                   <AlertTriangle size={20} />
                 </div>
                 <div className="min-w-0">
-                  <h3 id="delete-all-title" className="text-sm font-bold text-slate-900 leading-snug">
+                  <h3 id="delete-all-title" className="text-sm font-bold text-[var(--smriti-ink)] leading-snug">
                     Delete All Downloaded Files?
                   </h3>
-                  <p className="text-xs text-slate-500 mt-0.5">
+                  <p className="text-xs text-[var(--smriti-ink-muted)] mt-0.5">
                     Free up device local storage
                   </p>
                 </div>
               </div>
 
-              <p className="text-xs text-slate-600 leading-relaxed bg-slate-50 p-3.5 rounded-2xl border border-slate-100">
-                This will remove all <strong className="text-slate-900">{downloadedNotes.length} offline audio files</strong> ({formatBytes(totalDownloadedBytes)}) from your device's local storage.
+              <p className="text-xs text-[var(--smriti-ink-muted)] leading-relaxed bg-[var(--smriti-surface-subtle)] p-3.5 rounded-2xl border border-[var(--smriti-border)]">
+                This will remove all <strong className="text-[var(--smriti-ink)]">{downloadedNotes.length} offline audio files</strong> ({formatBytes(totalDownloadedBytes)}) from your device's local storage.
                 <br /><br />
-                <span className="text-emerald-700 font-medium">✓ Your recordings remain safely backed up in your personal Google Drive and can be re-downloaded at any time.</span>
+                <span className="text-[var(--smriti-emerald)] font-medium">✓ Your recordings remain safely backed up in your personal Google Drive and can be re-downloaded at any time.</span>
               </p>
 
               <div className="flex items-center gap-2 pt-1">
@@ -546,7 +546,7 @@ export const DownloadsTab: React.FC<DownloadsTabProps> = ({
                   type="button"
                   disabled={isDeleting}
                   onClick={() => setShowConfirmDeleteModal(false)}
-                  className="flex-1 py-2.5 px-3 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-semibold active:scale-95 transition-all cursor-pointer"
+                  className="flex-1 py-2.5 px-3 rounded-xl border border-[var(--smriti-border)] bg-[var(--smriti-surface-subtle)] text-[var(--smriti-ink)] hover:opacity-90 text-xs font-semibold active:scale-95 transition-all cursor-pointer"
                 >
                   Keep Files
                 </button>

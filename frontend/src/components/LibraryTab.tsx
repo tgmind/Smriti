@@ -1292,9 +1292,9 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
             }
           }}
         >
-          <Card className="w-full max-w-sm sm:max-w-md bg-white border border-slate-200/90 shadow-2xl rounded-3xl overflow-hidden my-auto max-h-[85vh] sm:max-h-[88vh] flex flex-col animate-in zoom-in-95 duration-200">
-            <CardHeader className="border-b border-slate-100 pb-3.5 shrink-0 bg-white">
-              <CardTitle id="create-subject-title" className="text-base font-bold text-slate-900 flex items-center gap-2">
+          <Card className="w-full max-w-sm sm:max-w-md bg-[var(--smriti-surface)] border border-[var(--smriti-border)] shadow-2xl rounded-3xl overflow-hidden my-auto max-h-[85vh] sm:max-h-[88vh] flex flex-col animate-in zoom-in-95 duration-200">
+            <CardHeader className="border-b border-[var(--smriti-border)] pb-3.5 shrink-0 bg-[var(--smriti-surface)]">
+              <CardTitle id="create-subject-title" className="text-base font-bold text-[var(--smriti-ink)] flex items-center gap-2">
                 <span
                   className="w-7 h-7 rounded-lg flex items-center justify-center text-white shrink-0 shadow-2xs transition-colors"
                   style={{ backgroundColor: newFolderColor }}
@@ -1303,7 +1303,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                 </span>
                 <span>New Subject Folder</span>
               </CardTitle>
-              <CardDescription className="text-xs text-slate-500">
+              <CardDescription className="text-xs text-[var(--smriti-ink-muted)]">
                 Create a subject folder to organize lecture recordings and revisions
               </CardDescription>
               <CardAction>
@@ -1311,7 +1311,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                   type="button"
                   onClick={() => setIsCreateFolderOpen(false)}
                   aria-label="Close dialog"
-                  className="w-7 h-7 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer"
+                  className="w-7 h-7 rounded-full text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-ink)] hover:bg-[var(--smriti-surface-subtle)] flex items-center justify-center transition-colors cursor-pointer"
                 >
                   <X size={15} />
                 </button>
@@ -1322,9 +1322,9 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
               <CardContent className="space-y-4 pt-4 pb-3 overflow-y-auto flex-1 min-h-0">
                 {/* Folder Name */}
                 <div className="space-y-1.5">
-                  <label htmlFor="folder-name-input" className="text-xs font-semibold text-slate-700 flex items-center justify-between">
-                    <span>Folder Name <span className="text-rose-500">*</span></span>
-                    <span className="text-[10px] text-slate-400 font-normal">e.g., Organic Chemistry, Mechanics</span>
+                  <label htmlFor="folder-name-input" className="text-xs font-semibold text-[var(--smriti-ink)] flex items-center justify-between">
+                    <span>Folder Name <span className="text-[var(--smriti-rose)]">*</span></span>
+                    <span className="text-[10px] text-[var(--smriti-ink-muted)] font-normal">e.g., Organic Chemistry, Mechanics</span>
                   </label>
                   <input
                     id="folder-name-input"
@@ -1333,15 +1333,15 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                     value={newFolderName}
                     onChange={(e) => setNewFolderName(e.target.value)}
                     placeholder="Enter subject or topic name..."
-                    className="w-full px-3 py-2 text-xs sm:text-sm bg-slate-50/70 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 transition-all text-slate-900 placeholder:text-slate-400"
+                    className="w-full px-3 py-2 text-xs sm:text-sm bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)] rounded-xl focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 transition-all text-[var(--smriti-ink)] placeholder:text-[var(--smriti-ink-muted)]"
                     autoFocus
                   />
                 </div>
 
                 {/* Description */}
                 <div className="space-y-1.5">
-                  <label htmlFor="folder-desc-input" className="text-xs font-semibold text-slate-700">
-                    Description <span className="text-[10px] text-slate-400 font-normal">(optional)</span>
+                  <label htmlFor="folder-desc-input" className="text-xs font-semibold text-[var(--smriti-ink)]">
+                    Description <span className="text-[10px] text-[var(--smriti-ink-muted)] font-normal">(optional)</span>
                   </label>
                   <input
                     id="folder-desc-input"
@@ -1349,13 +1349,13 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                     value={newFolderDesc}
                     onChange={(e) => setNewFolderDesc(e.target.value)}
                     placeholder="e.g. Chapter 4-8 exam revision notes..."
-                    className="w-full px-3 py-2 text-xs bg-slate-50/70 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 transition-all text-slate-900 placeholder:text-slate-400"
+                    className="w-full px-3 py-2 text-xs bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)] rounded-xl focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 transition-all text-[var(--smriti-ink)] placeholder:text-[var(--smriti-ink-muted)]"
                   />
                 </div>
 
                 {/* Choose Icon */}
                 <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-slate-700">Choose Icon</label>
+                  <label className="text-xs font-semibold text-[var(--smriti-ink)]">Choose Icon</label>
                   <div className="grid grid-cols-6 gap-2">
                     {FOLDER_ICON_OPTIONS.map((item) => {
                       const IconComp = item.icon;
@@ -1368,8 +1368,8 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                           title={item.label}
                           className={`h-9 rounded-xl flex items-center justify-center border transition-all cursor-pointer ${
                             isSelected
-                              ? 'border-slate-900 bg-slate-900 text-white shadow-xs scale-105'
-                              : 'border-slate-200 hover:border-slate-300 bg-white text-slate-600 hover:bg-slate-50'
+                              ? 'border-[var(--smriti-brand)] bg-[var(--smriti-brand)] text-[var(--smriti-brand-ink)] shadow-xs scale-105'
+                              : 'border-[var(--smriti-border)] hover:border-[var(--smriti-border-strong)] bg-[var(--smriti-surface)] text-[var(--smriti-ink-muted)] hover:bg-[var(--smriti-surface-subtle)]'
                           }`}
                         >
                           <IconComp size={16} />
@@ -1381,7 +1381,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
 
                 {/* Choose Theme Color */}
                 <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-slate-700">Theme Color</label>
+                  <label className="text-xs font-semibold text-[var(--smriti-ink)]">Theme Color</label>
                   <div className="flex items-center gap-2.5">
                     {FOLDER_COLOR_OPTIONS.map((c) => {
                       const isSelected = newFolderColor === c.hex;
@@ -1393,7 +1393,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                           title={c.label}
                           className={`w-7 h-7 rounded-full transition-all cursor-pointer flex items-center justify-center ${
                             isSelected
-                              ? 'ring-2 ring-offset-2 ring-slate-900 scale-110 shadow-xs'
+                              ? 'ring-2 ring-offset-2 ring-[var(--smriti-brand)] scale-110 shadow-xs'
                               : 'hover:scale-105 opacity-80 hover:opacity-100'
                           }`}
                           style={{ backgroundColor: c.hex }}
@@ -1406,7 +1406,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                 </div>
 
                 {/* Live Preview Pill */}
-                <div className="p-2.5 rounded-xl border border-slate-100 bg-slate-50/80 flex items-center gap-2.5">
+                <div className="p-2.5 rounded-xl border border-[var(--smriti-border)] bg-[var(--smriti-surface-subtle)] flex items-center gap-2.5">
                   <div
                     className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 text-white shadow-2xs transition-colors"
                     style={{ backgroundColor: newFolderColor }}
@@ -1414,10 +1414,10 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                     <ActiveModalIcon size={16} />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="text-xs font-bold text-slate-900 truncate">
+                    <p className="text-xs font-bold text-[var(--smriti-ink)] truncate">
                       {newFolderName.trim() || 'Untitled Subject'}
                     </p>
-                    <p className="text-[10px] text-slate-500 truncate">
+                    <p className="text-[10px] text-[var(--smriti-ink-muted)] truncate">
                       {newFolderDesc.trim() || 'No recordings yet · 0 lessons'}
                     </p>
                   </div>
@@ -1433,18 +1433,18 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                 </div>
               </CardContent>
 
-              <CardFooter className="flex items-center justify-end gap-2 border-t border-slate-100 bg-slate-50/90 p-3.5 shrink-0">
+              <CardFooter className="flex items-center justify-end gap-2 border-t border-[var(--smriti-border)] bg-[var(--smriti-surface-subtle)] p-3.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => setIsCreateFolderOpen(false)}
-                  className="px-3.5 py-2 text-xs font-medium text-slate-600 hover:text-slate-800 hover:bg-slate-200/60 rounded-xl transition-colors cursor-pointer"
+                  className="px-3.5 py-2 text-xs font-medium text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-ink)] hover:bg-[var(--smriti-border)]/40 rounded-xl transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={!newFolderName.trim()}
-                  className="px-4 py-2 text-xs font-semibold text-white bg-slate-950 hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed rounded-xl shadow-xs transition-all cursor-pointer flex items-center gap-1.5"
+                  className="px-4 py-2 text-xs font-semibold text-[var(--smriti-brand-ink)] bg-[var(--smriti-brand)] hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed rounded-xl shadow-xs transition-all cursor-pointer flex items-center gap-1.5"
                 >
                   <Folder size={13} />
                   <span>Create Folder</span>
@@ -1474,20 +1474,20 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
           onClick={() => !isUploading && handleCloseUploadModal()}
         >
           <div
-            className="bg-white rounded-3xl p-5 sm:p-6 w-full max-w-md shadow-2xl border border-slate-200/90 space-y-4 my-auto max-h-[90vh] overflow-y-auto animate-in zoom-in-95 duration-200"
+            className="bg-[var(--smriti-surface)] rounded-3xl p-5 sm:p-6 w-full max-w-md shadow-2xl border border-[var(--smriti-border)] space-y-4 my-auto max-h-[90vh] overflow-y-auto animate-in zoom-in-95 duration-200"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header */}
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-start gap-3">
-                <div className="w-11 h-11 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600 shrink-0">
+                <div className="w-11 h-11 rounded-2xl bg-[var(--smriti-emerald)]/12 border border-[var(--smriti-emerald)]/30 flex items-center justify-center text-[var(--smriti-emerald)] shrink-0">
                   <Upload size={22} />
                 </div>
                 <div>
-                  <h3 id="upload-audio-modal-title" className="text-base font-bold text-slate-900 leading-tight">
+                  <h3 id="upload-audio-modal-title" className="text-base font-bold text-[var(--smriti-ink)] leading-tight">
                     {uploadFiles.length === 1 ? 'Upload Audio Note' : `Upload ${uploadFiles.length} Audio Notes`}
                   </h3>
-                  <p className="text-xs text-slate-500 mt-0.5 font-medium">
+                  <p className="text-xs text-[var(--smriti-ink-muted)] mt-0.5 font-medium">
                     Choose destination subject folder and review details
                   </p>
                 </div>
@@ -1496,7 +1496,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                 <button
                   type="button"
                   onClick={handleCloseUploadModal}
-                  className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+                  className="p-1 rounded-lg text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-ink)] hover:bg-[var(--smriti-surface-subtle)] transition-colors cursor-pointer"
                   aria-label="Close"
                 >
                   <X size={18} />
@@ -1505,19 +1505,19 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
             </div>
 
             {/* File info card */}
-            <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-3.5 space-y-2.5">
+            <div className="bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)] rounded-2xl p-3.5 space-y-2.5">
               {uploadFiles.length === 1 ? (
                 <div className="space-y-2">
                   <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-lg bg-emerald-100/70 text-emerald-800 flex items-center justify-center shrink-0">
+                    <div className="w-8 h-8 rounded-lg bg-[var(--smriti-emerald)]/15 text-[var(--smriti-emerald)] flex items-center justify-center shrink-0">
                       <FileAudio size={18} />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="text-xs font-semibold text-slate-900 truncate">
+                      <p className="text-xs font-semibold text-[var(--smriti-ink)] truncate">
                         {uploadFiles[0].name}
                       </p>
-                      <div className="flex items-center gap-1.5 text-[11px] font-mono text-slate-500 mt-0.5">
-                        <span className="uppercase font-bold text-slate-700">
+                      <div className="flex items-center gap-1.5 text-[11px] font-mono text-[var(--smriti-ink-muted)] mt-0.5">
+                        <span className="uppercase font-bold text-[var(--smriti-ink)]">
                           {uploadFiles[0].name.split('.').pop()?.toLowerCase() || 'audio'}
                         </span>
                         <span>·</span>
@@ -1534,7 +1534,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
 
                   {/* Note Title Input */}
                   <div className="space-y-1 pt-1">
-                    <label className="text-[11px] font-semibold text-slate-700">
+                    <label className="text-[11px] font-semibold text-[var(--smriti-ink)]">
                       Note Title
                     </label>
                     <input
@@ -1543,15 +1543,15 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                       onChange={(e) => setUploadTitle(e.target.value)}
                       disabled={isUploading}
                       placeholder="Enter note title..."
-                      className="w-full text-xs font-semibold px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all"
+                      className="w-full text-xs font-semibold px-3 py-2 rounded-xl border border-[var(--smriti-border)] bg-[var(--smriti-surface)] text-[var(--smriti-ink)] placeholder:text-[var(--smriti-ink-muted)] focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all"
                     />
                   </div>
                 </div>
               ) : (
                 <div className="space-y-2">
-                  <div className="flex items-center justify-between text-xs font-semibold text-slate-700">
+                  <div className="flex items-center justify-between text-xs font-semibold text-[var(--smriti-ink)]">
                     <span>Selected Files ({uploadFiles.length})</span>
-                    <span className="font-mono text-[11px] text-slate-500">
+                    <span className="font-mono text-[11px] text-[var(--smriti-ink-muted)]">
                       {formatFileSize(totalBytes)} total
                     </span>
                   </div>
@@ -1559,13 +1559,13 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                     {uploadFiles.map((file, idx) => (
                       <div
                         key={idx}
-                        className="p-2 rounded-xl bg-white border border-slate-200/80 flex items-center justify-between gap-2 text-xs"
+                        className="p-2 rounded-xl bg-[var(--smriti-surface)] border border-[var(--smriti-border)] flex items-center justify-between gap-2 text-xs"
                       >
                         <div className="flex items-center gap-2 min-w-0">
-                          <FileAudio size={14} className="text-emerald-700 shrink-0" />
-                          <span className="truncate text-slate-800 font-medium">{file.name}</span>
+                          <FileAudio size={14} className="text-[var(--smriti-emerald)] shrink-0" />
+                          <span className="truncate text-[var(--smriti-ink)] font-medium">{file.name}</span>
                         </div>
-                        <span className="font-mono text-[10px] text-slate-400 shrink-0">
+                        <span className="font-mono text-[10px] text-[var(--smriti-ink-muted)] shrink-0">
                           {formatFileSize(file.size)}
                         </span>
                       </div>
@@ -1578,10 +1578,10 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
             {/* Target Subject Selector */}
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <label className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                <label className="text-xs font-bold uppercase tracking-wider text-[var(--smriti-ink)]">
                   Target Subject Folder
                 </label>
-                <span className="text-[11px] font-mono text-slate-400 font-medium">
+                <span className="text-[11px] font-mono text-[var(--smriti-ink-muted)] font-medium">
                   {`(${deduplicatedSubjects.length})`}
                 </span>
               </div>
@@ -1601,8 +1601,8 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                       onClick={() => setUploadTargetSubjectId(sub.id)}
                       className={`p-2.5 rounded-2xl border text-left transition-all cursor-pointer flex items-center gap-2.5 ${
                         isSelected
-                          ? 'border-emerald-500 bg-emerald-50/50 shadow-2xs ring-1 ring-emerald-500'
-                          : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/60'
+                          ? 'border-[var(--smriti-emerald)] bg-[var(--smriti-emerald)]/10 shadow-2xs ring-1 ring-[var(--smriti-emerald)]'
+                          : 'border-[var(--smriti-border)] bg-[var(--smriti-surface)] hover:border-[var(--smriti-border-strong)] hover:bg-[var(--smriti-surface-subtle)]/60'
                       }`}
                     >
                       <div
@@ -1611,18 +1611,18 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                         <SubIcon size={16} />
                       </div>
                       <div className="min-w-0 flex-1">
-                        <p className="text-xs font-bold text-slate-900 truncate">
+                        <p className="text-xs font-bold text-[var(--smriti-ink)] truncate">
                           {sub.name}
                         </p>
-                        <p className="text-[10px] font-mono text-slate-500 truncate">
+                        <p className="text-[10px] font-mono text-[var(--smriti-ink-muted)] truncate">
                           {subAudios.length} {subAudios.length === 1 ? 'lesson' : 'lessons'}
                         </p>
                       </div>
                       <div
                         className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
                           isSelected
-                            ? 'border-emerald-600 bg-emerald-600 text-white'
-                            : 'border-slate-300 bg-white'
+                            ? 'border-[var(--smriti-emerald)] bg-[var(--smriti-emerald)] text-white'
+                            : 'border-[var(--smriti-border-strong)] bg-[var(--smriti-surface)]'
                         }`}
                       >
                         {isSelected && <Check size={10} strokeWidth={3} />}
@@ -1634,13 +1634,13 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
             </div>
 
             {/* Cloud Sync info */}
-            <div className="p-3 rounded-2xl bg-sky-50/60 border border-sky-200/80 flex items-start gap-2.5 text-xs text-sky-900">
-              <Cloud size={16} className="text-sky-600 shrink-0 mt-0.5" />
+            <div className="p-3 rounded-2xl bg-sky-500/10 border border-sky-500/25 flex items-start gap-2.5 text-xs text-[var(--smriti-ink)]">
+              <Cloud size={16} className="text-sky-500 shrink-0 mt-0.5" />
               <div className="leading-snug">
                 {isDriveConnected ? (
                   <span>
                     Audio will back up directly to Google Drive under{' '}
-                    <strong className="text-sky-950 font-semibold">
+                    <strong className="text-[var(--smriti-ink)] font-semibold">
                       Smriti / {targetSub?.name || 'General'}
                     </strong>{' '}
                     and will be saved for instant offline playback.
@@ -1655,18 +1655,18 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
 
             {/* Progress bar if uploading */}
             {isUploading && (
-              <div className="space-y-2 p-3 bg-slate-50 rounded-2xl border border-slate-200">
+              <div className="space-y-2 p-3 bg-[var(--smriti-surface-subtle)] rounded-2xl border border-[var(--smriti-border)]">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-slate-700 truncate pr-2">
+                  <span className="font-semibold text-[var(--smriti-ink)] truncate pr-2">
                     {uploadProgress?.message || 'Processing and saving audio note...'}
                   </span>
-                  <span className="font-mono font-bold text-emerald-700 shrink-0">
+                  <span className="font-mono font-bold text-[var(--smriti-emerald)] shrink-0">
                     {uploadProgress?.percent ? `${uploadProgress.percent}%` : '...'}
                   </span>
                 </div>
-                <div className="h-2 w-full bg-slate-200 rounded-full overflow-hidden">
+                <div className="h-2 w-full bg-[var(--smriti-border)] rounded-full overflow-hidden">
                   <div
-                    className="h-full bg-emerald-600 rounded-full transition-all duration-300"
+                    className="h-full bg-[var(--smriti-emerald)] rounded-full transition-all duration-300"
                     style={{ width: `${uploadProgress?.percent || 25}%` }}
                   />
                 </div>
@@ -1675,7 +1675,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
 
             {/* Error message */}
             {uploadError && (
-              <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 flex items-center gap-2 text-xs text-rose-700">
+              <div className="p-3 rounded-2xl bg-[var(--smriti-rose)]/10 border border-[var(--smriti-rose)]/30 flex items-center gap-2 text-xs text-[var(--smriti-rose)]">
                 <AlertCircle size={15} className="shrink-0" />
                 <span className="font-medium">{uploadError}</span>
               </div>
@@ -1687,7 +1687,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                 type="button"
                 disabled={isUploading}
                 onClick={handleCloseUploadModal}
-                className="flex-1 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-all cursor-pointer disabled:opacity-50"
+                className="flex-1 py-2.5 rounded-xl border border-[var(--smriti-border)] bg-[var(--smriti-surface-subtle)] hover:opacity-90 text-[var(--smriti-ink)] text-xs font-semibold transition-all cursor-pointer disabled:opacity-50"
               >
                 Cancel
               </button>
@@ -3208,28 +3208,28 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
             onClick={() => !isDeletingSubject && setSubjectToDelete(null)}
           >
             <div
-              className="bg-white rounded-3xl p-5 sm:p-6 w-full max-w-sm shadow-2xl border border-slate-200/90 space-y-4 my-auto max-h-[85vh] overflow-y-auto animate-in zoom-in-95 duration-200"
+              className="bg-[var(--smriti-surface)] rounded-3xl p-5 sm:p-6 w-full max-w-sm shadow-2xl border border-[var(--smriti-border)] space-y-4 my-auto max-h-[85vh] overflow-y-auto animate-in zoom-in-95 duration-200"
               onClick={(e) => e.stopPropagation()}
             >
               {/* Header */}
               <div className="flex items-start gap-3.5">
-                <div className="w-11 h-11 rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-600 shrink-0">
+                <div className="w-11 h-11 rounded-2xl bg-[var(--smriti-rose)]/12 border border-[var(--smriti-rose)]/25 flex items-center justify-center text-[var(--smriti-rose)] shrink-0">
                   <Trash2 size={22} />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <h3 id="delete-subject-title" className="text-base font-bold text-slate-900 leading-tight">
+                  <h3 id="delete-subject-title" className="text-base font-bold text-[var(--smriti-ink)] leading-tight">
                     Delete Subject Folder
                   </h3>
-                  <p className="text-xs text-slate-500 mt-0.5 font-medium truncate">
+                  <p className="text-xs text-[var(--smriti-ink-muted)] mt-0.5 font-medium truncate">
                     "{subjectToDelete.name}"
                   </p>
                 </div>
               </div>
 
               {/* Description & Options */}
-              <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-3.5 text-xs text-slate-600 space-y-2.5">
+              <div className="bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)] rounded-2xl p-3.5 text-xs text-[var(--smriti-ink-muted)] space-y-2.5">
                 <p>
-                  This will delete the <strong className="text-slate-900">{subjectToDelete.name}</strong> folder from your Smriti Library and Google Drive.
+                  This will delete the <strong className="text-[var(--smriti-ink)]">{subjectToDelete.name}</strong> folder from your Smriti Library and Google Drive.
                 </p>
 
                 {(() => {
@@ -3242,13 +3242,13 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                     const fallbackSubject = otherSubjects.find(s => s.name.toLowerCase() === 'general') || otherSubjects[0];
 
                     return (
-                      <div className="pt-2.5 border-t border-slate-200 space-y-2">
-                        <p className="font-semibold text-slate-800">
+                      <div className="pt-2.5 border-t border-[var(--smriti-border)] space-y-2">
+                        <p className="font-semibold text-[var(--smriti-ink)]">
                           This folder contains {count} {count === 1 ? 'recording' : 'recordings'}:
                         </p>
                         <div className="space-y-2">
                           {fallbackSubject && (
-                            <label className="flex items-start gap-2.5 p-2.5 rounded-xl bg-white border border-slate-200 cursor-pointer hover:bg-slate-50 transition-colors">
+                            <label className="flex items-start gap-2.5 p-2.5 rounded-xl bg-[var(--smriti-surface)] border border-[var(--smriti-border)] cursor-pointer hover:border-[var(--smriti-border-strong)] transition-colors">
                               <input
                                 type="radio"
                                 name="deleteRecordingsOption"
@@ -3256,12 +3256,12 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                                 onChange={() => setDeleteRecordingsOption(false)}
                                 className="mt-0.5 accent-blue-600 cursor-pointer"
                               />
-                              <span className="text-[11px] font-medium text-slate-800">
-                                Keep recordings (move to <strong className="text-blue-600">{fallbackSubject.name}</strong> folder)
+                              <span className="text-[11px] font-medium text-[var(--smriti-ink)]">
+                                Keep recordings (move to <strong className="text-sky-500">{fallbackSubject.name}</strong> folder)
                               </span>
                             </label>
                           )}
-                          <label className="flex items-start gap-2.5 p-2.5 rounded-xl bg-white border border-rose-200 cursor-pointer hover:bg-rose-50/50 transition-colors">
+                          <label className="flex items-start gap-2.5 p-2.5 rounded-xl bg-[var(--smriti-surface)] border border-[var(--smriti-rose)]/30 cursor-pointer hover:bg-[var(--smriti-rose)]/10 transition-colors">
                             <input
                               type="radio"
                               name="deleteRecordingsOption"
@@ -3269,7 +3269,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                               onChange={() => setDeleteRecordingsOption(true)}
                               className="mt-0.5 accent-rose-600 cursor-pointer"
                             />
-                            <span className="text-[11px] font-medium text-rose-700">
+                            <span className="text-[11px] font-medium text-[var(--smriti-rose)]">
                               Delete all recordings inside permanently
                             </span>
                           </label>
@@ -3278,7 +3278,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                     );
                   }
                   return (
-                    <p className="text-[11px] text-slate-500 italic">
+                    <p className="text-[11px] text-[var(--smriti-ink-muted)] italic">
                       This folder is empty and will be safely deleted.
                     </p>
                   );
@@ -3291,7 +3291,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                   type="button"
                   disabled={isDeletingSubject}
                   onClick={() => setSubjectToDelete(null)}
-                  className="flex-1 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-all cursor-pointer disabled:opacity-50"
+                  className="flex-1 py-2.5 rounded-xl border border-[var(--smriti-border)] bg-[var(--smriti-surface-subtle)] hover:opacity-90 text-[var(--smriti-ink)] text-xs font-semibold transition-all cursor-pointer disabled:opacity-50"
                 >
                   Cancel
                 </button>

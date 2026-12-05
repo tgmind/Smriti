@@ -178,7 +178,7 @@ export interface UploadProgressState {
 export interface UserStatus {
   isBlocked: boolean;
   blockedReason?: string;
-  role: 'student' | 'admin' | 'teacher' | 'guest';
+  role: 'student' | 'admin' | 'teacher';
   registered?: boolean;
 }
 

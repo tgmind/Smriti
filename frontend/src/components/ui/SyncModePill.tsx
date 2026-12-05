@@ -82,77 +82,81 @@ export const SyncModePill: React.FC<SyncModePillProps> = ({ className, onToggle 
 
   switch (stateVariant) {
     case 'wifi_active':
-      containerStyles = 'border-emerald-200/90 bg-emerald-50/90 hover:bg-emerald-100/90 text-emerald-950';
+      containerStyles =
+        'border-emerald-200/90 bg-emerald-50/90 hover:bg-emerald-100/90 text-emerald-950 dark:border-emerald-500/30 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 dark:text-emerald-100';
       dotElement = (
         <span className="relative flex h-2 w-2 shrink-0">
-          <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-600"></span>
+          <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-600 dark:bg-emerald-400"></span>
         </span>
       );
       iconElement = isSyncing ? (
-        <Loader2 className="w-3.5 h-3.5 text-emerald-600 animate-spin shrink-0" />
+        <Loader2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 animate-spin shrink-0" />
       ) : (
-        <Wifi className="w-3.5 h-3.5 text-emerald-600 shrink-0" strokeWidth={2.2} />
+        <Wifi className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" strokeWidth={2.2} />
       );
       title = isSyncing ? 'Syncing...' : 'Wi-Fi Sync';
       subtitle = isSyncing
         ? `${activeTransferCount} ${activeTransferCount === 1 ? 'file' : 'files'}`
         : 'All files auto-sync';
-      subtitleStyles = 'text-emerald-700/90';
-      chevronColor = 'text-emerald-700/60';
+      subtitleStyles = 'text-emerald-700/90 dark:text-emerald-300/90';
+      chevronColor = 'text-emerald-700/60 dark:text-emerald-300/70';
       tooltip = 'Sync mode: Wi-Fi Only (Active on Wi-Fi). Tap to allow Mobile Data sync.';
       ariaLabel = 'Wi-Fi Only Sync active on Wi-Fi. Tap to allow mobile data.';
       break;
 
     case 'cellular_paused':
-      containerStyles = 'border-amber-300/90 bg-amber-50/95 hover:bg-amber-100/90 text-amber-950';
+      containerStyles =
+        'border-amber-300/90 bg-amber-50/95 hover:bg-amber-100/90 text-amber-950 dark:border-amber-500/35 dark:bg-amber-950/60 dark:hover:bg-amber-900/60 dark:text-amber-100';
       dotElement = (
         <span className="relative flex h-2 w-2 shrink-0">
           <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
         </span>
       );
-      iconElement = <PauseCircle className="w-3.5 h-3.5 text-amber-600 shrink-0" strokeWidth={2.2} />;
+      iconElement = <PauseCircle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" strokeWidth={2.2} />;
       title = 'Sync Paused';
       subtitle = 'Mobile data active';
-      subtitleStyles = 'text-amber-800/90 font-medium';
-      chevronColor = 'text-amber-700/60';
+      subtitleStyles = 'text-amber-800/90 dark:text-amber-300/90 font-medium';
+      chevronColor = 'text-amber-700/60 dark:text-amber-300/70';
       tooltip = 'Sync paused on Mobile Data (Wi-Fi Only mode). Tap to allow sync on mobile data.';
       ariaLabel = 'Sync paused on mobile data. Tap to sync anyway.';
       break;
 
     case 'unrestricted':
-      containerStyles = 'border-sky-200/90 bg-sky-50/90 hover:bg-sky-100/90 text-sky-950';
+      containerStyles =
+        'border-sky-200/90 bg-sky-50/90 hover:bg-sky-100/90 text-sky-950 dark:border-sky-500/30 dark:bg-sky-950/60 dark:hover:bg-sky-900/60 dark:text-sky-100';
       dotElement = (
         <span className="relative flex h-2 w-2 shrink-0">
-          <span className="relative inline-flex rounded-full h-2 w-2 bg-sky-600"></span>
+          <span className="relative inline-flex rounded-full h-2 w-2 bg-sky-600 dark:bg-sky-400"></span>
         </span>
       );
       iconElement = isSyncing ? (
-        <Loader2 className="w-3.5 h-3.5 text-sky-600 animate-spin shrink-0" />
+        <Loader2 className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 animate-spin shrink-0" />
       ) : (
-        <Signal className="w-3.5 h-3.5 text-sky-600 shrink-0" strokeWidth={2.2} />
+        <Signal className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" strokeWidth={2.2} />
       );
       title = isSyncing ? 'Syncing...' : 'Wi-Fi + Data';
       subtitle = isSyncing
         ? `${activeTransferCount} ${activeTransferCount === 1 ? 'file' : 'files'}`
         : 'Syncing all files';
-      subtitleStyles = 'text-sky-700/90';
-      chevronColor = 'text-sky-700/60';
+      subtitleStyles = 'text-sky-700/90 dark:text-sky-300/90';
+      chevronColor = 'text-sky-700/60 dark:text-sky-300/70';
       tooltip = 'Sync mode: Wi-Fi + Mobile Data. Tap to restrict sync to Wi-Fi only.';
       ariaLabel = 'Wi-Fi plus mobile data sync active. Tap to restrict to Wi-Fi only.';
       break;
 
     case 'offline':
-      containerStyles = 'border-slate-200/90 bg-slate-100/90 hover:bg-slate-200/80 text-slate-700';
+      containerStyles =
+        'border-slate-200/90 bg-slate-100/90 hover:bg-slate-200/80 text-slate-700 dark:border-[var(--smriti-border)] dark:bg-[var(--smriti-surface-subtle)] dark:hover:bg-[var(--smriti-surface)] dark:text-[var(--smriti-ink)]';
       dotElement = (
         <span className="relative flex h-2 w-2 shrink-0">
           <span className="relative inline-flex rounded-full h-2 w-2 bg-slate-400"></span>
         </span>
       );
-      iconElement = <CloudOff className="w-3.5 h-3.5 text-slate-500 shrink-0" strokeWidth={2.2} />;
+      iconElement = <CloudOff className="w-3.5 h-3.5 text-slate-500 dark:text-[var(--smriti-ink-muted)] shrink-0" strokeWidth={2.2} />;
       title = 'Offline';
       subtitle = 'Queued for Drive';
-      subtitleStyles = 'text-slate-500';
-      chevronColor = 'text-slate-400';
+      subtitleStyles = 'text-slate-500 dark:text-[var(--smriti-ink-muted)]';
+      chevronColor = 'text-slate-400 dark:text-[var(--smriti-ink-muted)]';
       tooltip = 'Offline mode. Changes are saved locally and will auto-sync when online.';
       ariaLabel = 'Offline mode. All changes queued for Drive.';
       break;

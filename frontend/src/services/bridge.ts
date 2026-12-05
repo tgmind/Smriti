@@ -269,7 +269,7 @@ class BridgeManager {
           // Read user cache limit setting (or fallback to 250 MB)
           let cacheLimitMb = 250;
           try {
-            const uid = localStorage.getItem('smriti_active_uid') || 'guest';
+            const uid = localStorage.getItem('smriti_active_uid') || 'local';
             const raw =
               localStorage.getItem(`smriti_settings_${uid}`) ||
               localStorage.getItem('smriti_settings') ||

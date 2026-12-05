@@ -33,7 +33,7 @@ import {
   StorageOverview,
   UploadProgressState
 } from './types';
-import { ArrowLeft, ShieldAlert, Cloud, ChevronRight, HardDrive, ChevronDown, ChevronUp } from 'lucide-react';
+import { ShieldAlert } from 'lucide-react';
 import {
   DEFAULT_SUBJECTS,
   checkStudentStatus,
@@ -67,38 +67,23 @@ import { LibraryHydrationSkeleton } from './components/ui/SkeletonLoaders';
 import { toastService, ToastSection } from './services/toastService';
 import { AuthScreen } from './components/AuthScreen';
 
-// --- Multi-Context Storage Isolation (Guest Mode vs Connected User) ---
-const getStorageKey = (key: 'subjects' | 'audio_items' | 'revisions' | 'daily_stats', isGuest: boolean): string => {
-  return isGuest ? `smriti_guest_${key}` : `smriti_${key}`;
-};
+// --- Legacy Guest Mode Key Cleanup ---
+const LEGACY_GUEST_KEYS = [
+  'smriti_guest_mode',
+  'smriti_guest_subjects',
+  'smriti_guest_audio_items',
+  'smriti_guest_revisions',
+  'smriti_guest_daily_stats',
+];
 
-const loadGuestSubjects = (): Subject[] => {
-  if (typeof window === 'undefined') return DEFAULT_SUBJECTS;
-  const saved = localStorage.getItem('smriti_guest_subjects');
-  if (!saved) return DEFAULT_SUBJECTS;
-  try {
-    const parsed: Subject[] = JSON.parse(saved);
-    if (Array.isArray(parsed) && parsed.length > 0) {
-      return parsed;
+const purgeLegacyGuestKeys = () => {
+  if (typeof localStorage === 'undefined') return;
+  for (const key of LEGACY_GUEST_KEYS) {
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      // Ignore storage errors
     }
-    return DEFAULT_SUBJECTS;
-  } catch {
-    return DEFAULT_SUBJECTS;
-  }
-};
-
-const loadGuestAudioItems = (): AudioItem[] => {
-  if (typeof window === 'undefined') return [];
-  const saved = localStorage.getItem('smriti_guest_audio_items');
-  if (!saved) return [];
-  try {
-    const parsed: AudioItem[] = JSON.parse(saved);
-    const demoIds = new Set(['aud-1', 'aud-2', 'aud-3', 'aud-4']);
-    return parsed
-      .filter(item => !demoIds.has(item.id))
-      .map(item => playCountService.mergeAudioItem(item));
-  } catch {
-    return [];
   }
 };
 
@@ -151,19 +136,19 @@ const loadUserAudioItems = (): AudioItem[] => {
   }
 };
 
-const persistSubjects = (subs: Subject[], isGuest: boolean) => {
+const persistSubjects = (subs: Subject[]) => {
   if (typeof window === 'undefined') return;
   try {
-    localStorage.setItem(getStorageKey('subjects', isGuest), JSON.stringify(subs));
+    localStorage.setItem('smriti_subjects', JSON.stringify(subs));
   } catch (e) {
     console.warn('Failed to save subjects to storage', e);
   }
 };
 
-const persistAudioItems = (items: AudioItem[], isGuest: boolean) => {
+const persistAudioItems = (items: AudioItem[]) => {
   if (typeof window === 'undefined') return;
   try {
-    localStorage.setItem(getStorageKey('audio_items', isGuest), JSON.stringify(items));
+    localStorage.setItem('smriti_audio_items', JSON.stringify(items));
   } catch (e) {
     console.warn('Failed to save audio items to storage', e);
   }
@@ -171,16 +156,13 @@ const persistAudioItems = (items: AudioItem[], isGuest: boolean) => {
 
 export const App: React.FC = () => {
   const [currentTab, setCurrentTab] = useState<TabType>('library');
-  const [isGuestMode, setIsGuestMode] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    return localStorage.getItem('smriti_guest_mode') === 'true';
-  });
+
+  // Remove any leftover legacy Guest Mode state on boot
+  useEffect(() => {
+    purgeLegacyGuestKeys();
+  }, []);
 
   const [audioItems, setAudioItems] = useState<AudioItem[]>(() => {
-    const isGuest = typeof window !== 'undefined' && localStorage.getItem('smriti_guest_mode') === 'true';
-    if (isGuest) {
-      return loadGuestAudioItems();
-    }
     if (googleDriveService.isConnected()) {
       return loadUserAudioItems();
     }
@@ -188,10 +170,6 @@ export const App: React.FC = () => {
   });
 
   const [subjects, setSubjects] = useState<Subject[]>(() => {
-    const isGuest = typeof window !== 'undefined' && localStorage.getItem('smriti_guest_mode') === 'true';
-    if (isGuest) {
-      return loadGuestSubjects();
-    }
     if (googleDriveService.isConnected()) {
       return loadUserSubjects();
     }
@@ -199,8 +177,8 @@ export const App: React.FC = () => {
   });
 
   const [revisionItems, setRevisionItems] = useState<RevisionItem[]>(() => {
-    const isGuest = typeof window !== 'undefined' && localStorage.getItem('smriti_guest_mode') === 'true';
-    const saved = typeof window !== 'undefined' ? localStorage.getItem(getStorageKey('revisions', isGuest)) : null;
+    if (typeof window === 'undefined' || !googleDriveService.isConnected()) return [];
+    const saved = localStorage.getItem('smriti_revisions');
     if (!saved) return [];
     try {
       const parsed: RevisionItem[] = JSON.parse(saved);
@@ -213,8 +191,8 @@ export const App: React.FC = () => {
   const [recallModalItems, setRecallModalItems] = useState<RevisionItem[] | null>(null);
 
   const [dailyStats, setDailyStats] = useState<DailyStudyStats[]>(() => {
-    const isGuest = typeof window !== 'undefined' && localStorage.getItem('smriti_guest_mode') === 'true';
-    const saved = typeof window !== 'undefined' ? localStorage.getItem(getStorageKey('daily_stats', isGuest)) : null;
+    if (typeof window === 'undefined' || !googleDriveService.isConnected()) return [];
+    const saved = localStorage.getItem('smriti_daily_stats');
     if (!saved) return [];
     try {
       const parsed: DailyStudyStats[] = JSON.parse(saved);
@@ -227,7 +205,7 @@ export const App: React.FC = () => {
 
   const [userSettings, setUserSettings] = useState<UserSettings>(() =>
     loadUserSettings(
-      typeof localStorage !== 'undefined' ? localStorage.getItem('smriti_active_uid') : 'guest'
+      typeof localStorage !== 'undefined' ? localStorage.getItem('smriti_active_uid') : 'local'
     )
   );
 
@@ -236,7 +214,8 @@ export const App: React.FC = () => {
     const isDark = userSettings.theme_mode === 'dark';
     document.documentElement.classList.toggle('theme-dark-sanctum', isDark);
     try {
-      localStorage.setItem('smriti_theme_mode', userSettings.theme_mode);
+      localStorage.setItem('smriti_theme_schema_v2', '1');
+      localStorage.setItem('smriti_theme_mode', isDark ? 'dark' : 'light');
       const meta = document.querySelector('meta[name="theme-color"]');
       if (meta) meta.setAttribute('content', isDark ? '#121016' : '#FFFFFF');
     } catch {}
@@ -245,7 +224,7 @@ export const App: React.FC = () => {
   // Auto-tune local cache limit on initial app mount by analyzing device hardware capacity
   useEffect(() => {
     const activeUid =
-      isGuestMode ? 'guest' : (googleDriveService.getUserProfile()?.email || localStorage.getItem('smriti_active_uid') || 'guest');
+      googleDriveService.getUserProfile()?.email || localStorage.getItem('smriti_active_uid') || 'local';
     audioStorage.estimateDeviceCapacity().then(estimate => {
       if (estimate?.optimalCacheLimitMB) {
         setUserSettings(prev => {
@@ -263,7 +242,7 @@ export const App: React.FC = () => {
     }).catch(err => {
       console.warn('[App] Device cache capacity estimate note:', err);
     });
-  }, [isGuestMode]);
+  }, []);
 
   const [storageInfo, setStorageInfo] = useState<StorageOverview>(() => bridge.getStorageInfo());
 
@@ -277,7 +256,7 @@ export const App: React.FC = () => {
 
   // Sync user isolation across playCountService, dataUsageService, adService, and scoped settings
   useEffect(() => {
-    const uid = isGuestMode ? 'guest' : (googleDriveService.getUserProfile()?.email || 'guest');
+    const uid = googleDriveService.getUserProfile()?.email || 'local';
     playCountService.setUserId(uid);
     adService.setUserId(uid);
     dataUsageService.setUserId(uid);
@@ -290,7 +269,7 @@ export const App: React.FC = () => {
     setUserSettings(scoped);
     bridge.setCacheLimitMb(scoped.cache_limit_mb);
     bridge.setAudioEffects(scoped.audio_effects);
-  }, [isGuestMode, isDriveConnected]);
+  }, [isDriveConnected]);
   const [isSyncingDrive, setIsSyncingDrive] = useState<boolean>(false);
   const [isUserBlocked, setIsUserBlocked] = useState<boolean>(() => {
     if (typeof window !== 'undefined') {
@@ -307,7 +286,7 @@ export const App: React.FC = () => {
 
   // Check remote account status on startup if connected to Google
   useEffect(() => {
-    if (isDriveConnected && !isGuestMode) {
+    if (isDriveConnected) {
       checkStudentStatus()
         .then((status) => {
           if (status.isBlocked) {
@@ -317,36 +296,7 @@ export const App: React.FC = () => {
         })
         .catch(() => {});
     }
-  }, [isDriveConnected, isGuestMode]);
-
-  // Guest Mode auto-collapsing floating banner state (Stitch Vedic Sacred Memory)
-  const [isGuestBannerExpanded, setIsGuestBannerExpanded] = useState<boolean>(true);
-  const guestBannerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    if (isGuestMode && !isDriveConnected) {
-      setIsGuestBannerExpanded(true);
-      if (guestBannerTimerRef.current) {
-        clearTimeout(guestBannerTimerRef.current);
-      }
-      guestBannerTimerRef.current = setTimeout(() => {
-        setIsGuestBannerExpanded(false);
-      }, 5000);
-
-      return () => {
-        if (guestBannerTimerRef.current) {
-          clearTimeout(guestBannerTimerRef.current);
-        }
-      };
-    }
-  }, [isGuestMode, isDriveConnected]);
-
-  const handleBannerMouseEnter = () => {
-    if (guestBannerTimerRef.current) {
-      clearTimeout(guestBannerTimerRef.current);
-      guestBannerTimerRef.current = null;
-    }
-  };
+  }, [isDriveConnected]);
 
   // Background non-blocking sync tasks (e.g., folder deletion, audio deletion, Drive sync)
   const [activeSyncTasks, setActiveSyncTasks] = useState<ActiveSyncTask[]>([]);
@@ -511,8 +461,8 @@ export const App: React.FC = () => {
 
     // 3. Enqueue idempotent verified playback event in durable outbox for authoritative DB rollup
     const nowIso = new Date().toISOString();
-    const activeUid = googleDriveService.getUserProfile()?.email || 'guest';
-    if (!isGuestMode) {
+    const activeUid = googleDriveService.getUserProfile()?.email || 'local';
+    if (isDriveConnected) {
       const eventId =
         typeof crypto !== 'undefined' && crypto.randomUUID
           ? crypto.randomUUID()
@@ -560,7 +510,7 @@ export const App: React.FC = () => {
           ? { ...item, play_count: newCount, last_listened_at: nowIso }
           : item
       );
-      persistAudioItems(updated, isGuestMode);
+      persistAudioItems(updated);
       return updated;
     });
 
@@ -587,45 +537,41 @@ export const App: React.FC = () => {
     );
   };
 
-  // Sync to localStorage with strict guest vs user isolation
+  // Sync to localStorage for authenticated user session
   useEffect(() => {
-    if (isGuestMode) {
-      persistAudioItems(audioItems, true);
-    } else if (isDriveConnected) {
-      persistAudioItems(audioItems, false);
+    if (isDriveConnected) {
+      persistAudioItems(audioItems);
     }
-  }, [audioItems, isGuestMode, isDriveConnected]);
+  }, [audioItems, isDriveConnected]);
 
   useEffect(() => {
-    if (isGuestMode) {
-      persistSubjects(subjects, true);
-    } else if (isDriveConnected) {
-      persistSubjects(subjects, false);
+    if (isDriveConnected) {
+      persistSubjects(subjects);
     }
-  }, [subjects, isGuestMode, isDriveConnected]);
+  }, [subjects, isDriveConnected]);
 
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    if (typeof window === 'undefined' || !isDriveConnected) return;
     try {
-      localStorage.setItem(getStorageKey('revisions', isGuestMode), JSON.stringify(revisionItems));
+      localStorage.setItem('smriti_revisions', JSON.stringify(revisionItems));
     } catch {}
-  }, [revisionItems, isGuestMode]);
+  }, [revisionItems, isDriveConnected]);
 
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    if (typeof window === 'undefined' || !isDriveConnected) return;
     try {
-      localStorage.setItem(getStorageKey('daily_stats', isGuestMode), JSON.stringify(dailyStats));
+      localStorage.setItem('smriti_daily_stats', JSON.stringify(dailyStats));
     } catch {}
-  }, [dailyStats, isGuestMode]);
+  }, [dailyStats, isDriveConnected]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const uid = isGuestMode ? 'guest' : (googleDriveService.getUserProfile()?.email || 'guest');
+    const uid = googleDriveService.getUserProfile()?.email || 'local';
     saveUserSettings(userSettings, uid);
     networkService.offline_sync_wifi_only = userSettings.offline_sync_wifi_only;
     bridge.setCacheLimitMb(userSettings.cache_limit_mb);
     bridge.setAudioEffects(userSettings.audio_effects);
-  }, [userSettings, isGuestMode]);
+  }, [userSettings]);
 
   // Real-time Network Monitoring & Wi-Fi Only Sync Handshake
   useEffect(() => {
@@ -1009,7 +955,7 @@ export const App: React.FC = () => {
           ? { ...item, bookmarks: [...(item.bookmarks || []), bookmark] }
           : item
       );
-      persistAudioItems(updated, isGuestMode);
+      persistAudioItems(updated);
       return updated;
     });
     setPlaybackState(prev =>
@@ -1033,7 +979,7 @@ export const App: React.FC = () => {
           ? { ...item, bookmarks: (item.bookmarks || []).filter(b => b.id !== bookmarkId) }
           : item
       );
-      persistAudioItems(updated, isGuestMode);
+      persistAudioItems(updated);
       return updated;
     });
     setPlaybackState(prev =>
@@ -1209,15 +1155,13 @@ export const App: React.FC = () => {
         // 2. Comprehensive local cache, IndexedDB blobs, files, and webview purge
         await bridge.purgeAllLocalData();
 
-        // 3. Clear local storage items for both guest and connected accounts
+        // 3. Clear local storage items
         if (typeof window !== 'undefined') {
           localStorage.removeItem('smriti_audio_items');
-          localStorage.removeItem('smriti_guest_audio_items');
           localStorage.removeItem('smriti_revisions');
-          localStorage.removeItem('smriti_guest_revisions');
           localStorage.removeItem('smriti_daily_stats');
-          localStorage.removeItem('smriti_guest_daily_stats');
           localStorage.removeItem('smriti_drive_transfers');
+          purgeLegacyGuestKeys();
           // Clear verified learning, outbox, and play count keys
           playCountService.purgeAllLocalPlayCounts();
           syncOutbox.purgeAll().catch(() => {});
@@ -1234,7 +1178,7 @@ export const App: React.FC = () => {
         setDailyStats([]);
         const cleanSubjects = DEFAULT_SUBJECTS.map(s => ({ ...s, item_count: 0 }));
         setSubjects(cleanSubjects);
-        persistSubjects(cleanSubjects, isGuestMode);
+        persistSubjects(cleanSubjects);
 
         // 5. Update storage info to actual 0 values
         const freshInfo = await bridge.getStorageInfoAsync();
@@ -1411,10 +1355,7 @@ export const App: React.FC = () => {
         if (session.provider_token) {
           await googleDriveService.connectWithToken(session.provider_token, 3500).catch(() => {});
           setIsDriveConnected(true);
-          setIsGuestMode(false);
-          if (typeof localStorage !== 'undefined') {
-            localStorage.removeItem('smriti_guest_mode');
-          }
+          purgeLegacyGuestKeys();
         }
         if (session.provider_refresh_token) {
           storeDriveRefreshTokenInVault({
@@ -1623,10 +1564,7 @@ export const App: React.FC = () => {
       setIsSyncingDrive(true);
       await googleDriveService.authorize();
       setIsDriveConnected(true);
-      setIsGuestMode(false);
-      if (typeof window !== 'undefined') {
-        localStorage.removeItem('smriti_guest_mode');
-      }
+      purgeLegacyGuestKeys();
 
       // Fetch cloud catalog and recordings for this specific connected account
       const driveData = await googleDriveService.fetchDriveData();
@@ -1635,8 +1573,8 @@ export const App: React.FC = () => {
         const nextSubs = driveData.subjects && driveData.subjects.length > 0 ? driveData.subjects : DEFAULT_SUBJECTS;
         setAudioItems(nextAudios);
         setSubjects(nextSubs);
-        persistSubjects(nextSubs, false);
-        persistAudioItems(nextAudios, false);
+        persistSubjects(nextSubs);
+        persistAudioItems(nextAudios);
       }
 
       const info = await bridge.getStorageInfoAsync();
@@ -1655,10 +1593,7 @@ export const App: React.FC = () => {
       setIsSyncingDrive(true);
       await googleDriveService.connectWithToken(token);
       setIsDriveConnected(true);
-      setIsGuestMode(false);
-      if (typeof window !== 'undefined') {
-        localStorage.removeItem('smriti_guest_mode');
-      }
+      purgeLegacyGuestKeys();
 
       const driveData = await googleDriveService.fetchDriveData();
       if (driveData) {
@@ -1666,8 +1601,8 @@ export const App: React.FC = () => {
         const nextSubs = driveData.subjects && driveData.subjects.length > 0 ? driveData.subjects : DEFAULT_SUBJECTS;
         setAudioItems(nextAudios);
         setSubjects(nextSubs);
-        persistSubjects(nextSubs, false);
-        persistAudioItems(nextAudios, false);
+        persistSubjects(nextSubs);
+        persistAudioItems(nextAudios);
       }
 
       const info = await bridge.getStorageInfoAsync();
@@ -1735,8 +1670,8 @@ export const App: React.FC = () => {
         const nextSubs = driveData.subjects && driveData.subjects.length > 0 ? driveData.subjects : DEFAULT_SUBJECTS;
         setAudioItems(nextAudios);
         setSubjects(nextSubs);
-        persistSubjects(nextSubs, false);
-        persistAudioItems(nextAudios, false);
+        persistSubjects(nextSubs);
+        persistAudioItems(nextAudios);
         setSyncState('idle');
         if (!options?.silent) {
           showSyncToast({
@@ -1768,7 +1703,7 @@ export const App: React.FC = () => {
       setUserSettings((prev) => {
         if (prev.offline_sync_wifi_only === offline_sync_wifi_only) return prev;
         const next = { ...prev, offline_sync_wifi_only };
-        const uid = isGuestMode ? 'guest' : (googleDriveService.getUserProfile()?.email || 'guest');
+        const uid = googleDriveService.getUserProfile()?.email || 'local';
         saveUserSettings(next, uid);
         return next;
       });
@@ -1806,10 +1741,8 @@ export const App: React.FC = () => {
     (updates: Partial<UserSettings>) => {
       setUserSettings((prev) => {
         const next = { ...prev, ...updates };
-        saveUserSettings(next, isGuestMode ? 'guest' : googleDriveService.getUserProfile()?.email || 'guest');
-        if (!isGuestMode) {
-          saveUserSettingsToSupabase(next).catch(() => {});
-        }
+        saveUserSettings(next, googleDriveService.getUserProfile()?.email || 'local');
+        saveUserSettingsToSupabase(next).catch(() => {});
         return next;
       });
 
@@ -1851,7 +1784,7 @@ export const App: React.FC = () => {
         }
       }
     },
-    [handleSyncDrive, isGuestMode]
+    [handleSyncDrive]
   );
 
   // Google Drive disconnect trigger: Stops playback, safely purges all local cache/audio files across Android and Web, clears UI to protect privacy
@@ -1888,19 +1821,17 @@ export const App: React.FC = () => {
       localStorage.removeItem('smriti_audio_items');
       localStorage.removeItem('smriti_subjects');
       localStorage.removeItem('smriti_revisions');
+      localStorage.removeItem('smriti_daily_stats');
       localStorage.removeItem('smriti_drive_transfers');
       localStorage.removeItem('smriti_active_uid');
+      purgeLegacyGuestKeys();
 
       // 5. Zero data displayed - 100% privacy protection with clean neutral default
       setAudioItems([]);
       setSubjects([
-        { id: 'general', name: 'General', icon_name: 'BookOpen', color_hex: '#38bdf8', description: 'General study & lecture notes', sort_order: 1 }
+        { id: 'general', name: 'General', icon_name: 'BookOpen', color_hex: '#241F3B', description: 'General study & lecture notes', sort_order: 1 }
       ]);
       setIsDriveConnected(false);
-      setIsGuestMode(false);
-      if (typeof window !== 'undefined') {
-        localStorage.removeItem('smriti_guest_mode');
-      }
 
       const info = await bridge.getStorageInfoAsync();
       setStorageInfo(info);
@@ -2065,8 +1996,8 @@ export const App: React.FC = () => {
     });
     setSubjects(nextSubjects);
     setAudioItems(nextAudioItems);
-    persistSubjects(nextSubjects, isGuestMode);
-    persistAudioItems(nextAudioItems, isGuestMode);
+    persistSubjects(nextSubjects);
+    persistAudioItems(nextAudioItems);
 
     if (googleDriveService.isConnected()) {
       try {
@@ -2113,8 +2044,8 @@ export const App: React.FC = () => {
 
     setSubjects(nextSubjects);
     setAudioItems(nextAudioItems);
-    persistSubjects(nextSubjects, isGuestMode);
-    persistAudioItems(nextAudioItems, isGuestMode);
+    persistSubjects(nextSubjects);
+    persistAudioItems(nextAudioItems);
 
     if (googleDriveService.isConnected()) {
       try {
@@ -2144,7 +2075,7 @@ export const App: React.FC = () => {
     });
 
     setAudioItems(nextAudioItems);
-    persistAudioItems(nextAudioItems, isGuestMode);
+    persistAudioItems(nextAudioItems);
 
     if (playbackState.currentAudio?.id === audioId) {
       setPlaybackState(prev => ({
@@ -2181,7 +2112,7 @@ export const App: React.FC = () => {
 
     const nextAudioItems = [newItem, ...audioItems];
     setAudioItems(nextAudioItems);
-    persistAudioItems(nextAudioItems, isGuestMode);
+    persistAudioItems(nextAudioItems);
 
     if (googleDriveService.isConnected()) {
       try {
@@ -2217,7 +2148,7 @@ export const App: React.FC = () => {
     });
 
     setAudioItems(nextAudioItems);
-    persistAudioItems(nextAudioItems, isGuestMode);
+    persistAudioItems(nextAudioItems);
 
     if (playbackState.currentAudio?.id === audioId) {
       setPlaybackState(prev => ({
@@ -2395,8 +2326,8 @@ export const App: React.FC = () => {
       setAudioItems(nextAudioItems);
     }
 
-    persistSubjects(nextSubjects, isGuestMode);
-    persistAudioItems(nextAudioItems, isGuestMode);
+    persistSubjects(nextSubjects);
+    persistAudioItems(nextAudioItems);
 
     // 2. Register non-blocking active sync task with progress bar
     const taskId = `task-del-subj-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
@@ -2517,7 +2448,7 @@ export const App: React.FC = () => {
     // 1. Optimistic UI and local storage update
     const nextAudioItems = audioItems.filter(a => a.id !== audioId);
     setAudioItems(nextAudioItems);
-    persistAudioItems(nextAudioItems, isGuestMode);
+    persistAudioItems(nextAudioItems);
 
     if (playbackState.currentAudio?.id === audioId) {
       handleDismissPlayer();
@@ -2543,27 +2474,6 @@ export const App: React.FC = () => {
   const handleNavigateToAccount = () => {
     setCurrentTab('profile');
   };
-
-  // Exit Guest Mode and return to the Vedic Welcome Screen
-  const handleExitGuestMode = useCallback(() => {
-    bridge.stopAudio();
-    setIsFullScreenPlayerOpen(false);
-    setPlaybackState(prev => ({
-      ...prev,
-      currentAudio: null,
-      isPlaying: false,
-      positionSeconds: 0,
-      durationSeconds: 0,
-      abLoop: null,
-      learningModeActive: false
-    }));
-    setIsGuestMode(false);
-    if (typeof window !== 'undefined') {
-      localStorage.removeItem('smriti_guest_mode');
-    }
-    setCurrentTab('library');
-    setSelectedSubjectForLibrary(null);
-  }, []);
 
   // Double-Back Management
   const lastBackPressTimeRef = useRef<number>(0);
@@ -2591,12 +2501,6 @@ export const App: React.FC = () => {
       return true;
     }
 
-    // Priority 2.5: In Guest Mode on root Homepage, pressing back returns to the Welcome Page!
-    if (isGuestMode) {
-      handleExitGuestMode();
-      return true;
-    }
-
     // Priority 3: On root Homepage, double-back within 2000ms exits app
     const now = Date.now();
     if (now - lastBackPressTimeRef.current < 2000) {
@@ -2613,7 +2517,7 @@ export const App: React.FC = () => {
       duration: 2000
     });
     return true;
-  }, [isFullScreenPlayerOpen, currentTab, isGuestMode, handleExitGuestMode]);
+  }, [isFullScreenPlayerOpen, currentTab]);
 
   useEffect(() => {
     // Register global window bridge hook for Android MainActivity.kt
@@ -2661,7 +2565,7 @@ export const App: React.FC = () => {
                 localStorage.removeItem('smriti_blocked_reason');
                 googleDriveService.disconnect();
                 setIsDriveConnected(false);
-                setIsGuestMode(false);
+                purgeLegacyGuestKeys();
               } catch {
                 // Ignore
               }
@@ -2677,29 +2581,13 @@ export const App: React.FC = () => {
   }
 
   // Vedic Welcome & Google Drive Onboarding Gateway
-  if (!isDriveConnected && !isGuestMode) {
+  if (!isDriveConnected) {
     return (
       <AuthScreen
         onAuthenticated={() => {
           setIsDriveConnected(true);
-          setIsGuestMode(false);
-          if (typeof window !== 'undefined') {
-            localStorage.removeItem('smriti_guest_mode');
-          }
+          purgeLegacyGuestKeys();
           handleSyncDrive().catch(() => {});
-        }}
-        onExploreGuest={() => {
-          setIsGuestMode(true);
-          setIsGuestBannerExpanded(true);
-          if (typeof window !== 'undefined') {
-            localStorage.setItem('smriti_guest_mode', 'true');
-          }
-          const guestSubs = loadGuestSubjects();
-          const guestAudios = loadGuestAudioItems();
-          setSubjects(guestSubs);
-          setAudioItems(guestAudios);
-          setCurrentTab('library');
-          setSelectedSubjectForLibrary(null);
         }}
       />
     );
@@ -2713,133 +2601,6 @@ export const App: React.FC = () => {
         onDismissTask={dismissSyncTask}
         onRetryTask={handleRetryTask}
       />
-
-      {/* Sleek Auto-Collapsing Guest Mode Floating Banner */}
-      {!isDriveConnected && isGuestMode && (
-        <div className="w-full max-w-md mx-auto px-4 pt-2.5 pb-1 transition-all duration-300 ease-in-out">
-          <div
-            onMouseEnter={handleBannerMouseEnter}
-            className={`relative overflow-hidden bg-[var(--smriti-surface)] border border-[var(--smriti-border)] shadow-xs hover:border-[var(--smriti-border-strong)] transition-micro ${
-              isGuestBannerExpanded
-                ? 'rounded-2xl p-3.5 shadow-sm'
-                : 'rounded-full h-9 px-3 flex items-center justify-between'
-            }`}
-          >
-            {/* Expanded View */}
-            {isGuestBannerExpanded ? (
-              <div className="w-full animate-in fade-in duration-300">
-                <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[var(--smriti-border)]">
-                  <div className="flex items-center gap-2 pl-0.5 min-w-0">
-                    <span className="inline-flex rounded-full size-2 bg-[var(--smriti-saffron)] shrink-0" />
-                    <h2 className="text-xs font-bold tracking-wide text-[var(--smriti-ink)] uppercase">
-                      Offline Guest Mode
-                    </h2>
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-[var(--smriti-surface-subtle)] text-[var(--smriti-ink-muted)] border border-[var(--smriti-border)]">
-                      <HardDrive size={10} className="stroke-[2.2]" />
-                      <span>Local Only</span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setIsGuestBannerExpanded(false)}
-                      className="size-5 rounded-full flex items-center justify-center text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-ink)] hover:bg-[var(--smriti-surface-subtle)] transition-colors cursor-pointer"
-                      title="Collapse banner into sleek top bar"
-                      aria-label="Collapse banner into sleek top bar"
-                    >
-                      <ChevronUp size={13} className="stroke-[2.5]" />
-                    </button>
-                  </div>
-                </div>
-
-                {/* Line 2: Explanatory Subtitle with comfortable breathing room */}
-                <p className="mt-2 text-[11.5px] leading-relaxed text-[var(--smriti-ink-muted)] pl-0.5 font-normal">
-                  Audio saved locally on device. Connect Google Drive to sync across devices.
-                </p>
-
-                {/* Line 3: Dedicated Action Buttons at the Bottom */}
-                <div className="mt-2.5 pt-2.5 border-t border-[var(--smriti-border)] flex items-center justify-between gap-2.5">
-                  {/* Secondary Pill Button: ← Welcome */}
-                  <button
-                    type="button"
-                    onClick={handleExitGuestMode}
-                    className="group inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--smriti-surface-subtle)] hover:bg-[var(--smriti-surface-tint)] active:scale-95 border border-[var(--smriti-border)] text-[var(--smriti-ink)] text-[11.5px] font-medium transition-micro shadow-2xs cursor-pointer"
-                    title="Return to Welcome Screen"
-                    aria-label="Return to Welcome Screen"
-                  >
-                    <ArrowLeft size={11} className="text-[var(--smriti-ink-muted)] group-hover:-translate-x-0.5 transition-transform stroke-[2.5]" />
-                    <span>Welcome</span>
-                  </button>
-
-                  {/* Primary Call-to-Action Button: Sign In */}
-                  <button
-                    type="button"
-                    onClick={handleConnectDrive}
-                    className="relative group overflow-hidden inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[var(--smriti-brand)] text-[var(--smriti-brand-ink)] active:scale-95 text-[11.5px] font-semibold tracking-wide shadow-xs border border-[var(--smriti-border)] transition-micro cursor-pointer"
-                    title="Sign in with Google Drive to enable cloud sync"
-                    aria-label="Sign in with Google Drive"
-                  >
-                    <Cloud size={12} className="relative z-10" />
-                    <span className="relative z-10 font-medium">Sign In</span>
-                    <ChevronRight size={12} className="text-[var(--smriti-saffron)] group-hover:translate-x-0.5 transition-transform relative z-10" />
-                  </button>
-                </div>
-              </div>
-            ) : (
-              /* Collapsed Sleek Top Bar */
-              <div className="w-full h-full flex items-center justify-between gap-2 animate-in fade-in duration-300">
-                <button
-                  type="button"
-                  onClick={() => setIsGuestBannerExpanded(true)}
-                  className="flex items-center gap-2 min-w-0 text-left cursor-pointer hover:opacity-85 transition-opacity"
-                  title="Click to expand details"
-                >
-                  <span className="relative inline-flex rounded-full size-2 bg-[var(--smriti-saffron)] shrink-0" />
-                  <span className="text-[11px] font-bold tracking-wider text-[var(--smriti-ink)] uppercase whitespace-nowrap">
-                    <span className="hidden sm:inline">Offline </span>Guest Mode
-                  </span>
-                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)] text-[9px] font-medium text-[var(--smriti-ink-muted)] shrink-0">
-                    Local
-                  </span>
-                </button>
-
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={handleExitGuestMode}
-                    className="h-[22px] px-2 rounded-full bg-[var(--smriti-surface-subtle)] hover:bg-[var(--smriti-surface-tint)] active:scale-95 border border-[var(--smriti-border)] text-[10px] font-medium text-[var(--smriti-ink)] flex items-center gap-1 transition-micro cursor-pointer shadow-2xs"
-                    title="Return to Welcome Screen"
-                    aria-label="Return to Welcome Screen"
-                  >
-                    <ArrowLeft size={10} className="text-[var(--smriti-ink-muted)]" />
-                    <span>Welcome</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleConnectDrive}
-                    className="h-[22px] px-2.5 rounded-full bg-[var(--smriti-brand)] text-[var(--smriti-brand-ink)] active:scale-95 border border-[var(--smriti-border)] text-[10px] font-semibold flex items-center gap-1 transition-micro cursor-pointer"
-                    title="Sign in with Google Drive"
-                    aria-label="Sign in with Google Drive"
-                  >
-                    <Cloud size={10} />
-                    <span>Sign In</span>
-                  </button>
-                  <div className="h-3 w-px bg-[var(--smriti-border)] mx-0.5" />
-                  <button
-                    type="button"
-                    onClick={() => setIsGuestBannerExpanded(true)}
-                    className="size-5 rounded-full flex items-center justify-center text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-ink)] hover:bg-[var(--smriti-surface-subtle)] transition-micro cursor-pointer active:scale-95"
-                    title="Expand offline guest details"
-                    aria-label="Expand offline guest details"
-                  >
-                    <ChevronDown size={13} className="stroke-[2.5]" />
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
 
       {/* Unified High-Contrast Obsidian Dark Notification System */}
       <ToastContainer
@@ -2899,7 +2660,7 @@ export const App: React.FC = () => {
                           }
                         : a
                     );
-                    persistAudioItems(updated, isGuestMode);
+                    persistAudioItems(updated);
                     return updated;
                   });
                   bridge.getStorageInfoAsync().then(setStorageInfo).catch(() => {});
@@ -2957,12 +2718,10 @@ export const App: React.FC = () => {
                 revisionItems={revisionItems}
                 dailyStats={dailyStats}
                 isDriveConnected={isDriveConnected}
-                isGuestMode={isGuestMode}
                 isSyncingDrive={isSyncingDrive}
                 onUpdateSettings={handleUpdateSettings}
                 onConnectDrive={handleConnectDrive}
                 onDisconnectDrive={handleDisconnectDrive}
-                onExitGuestMode={handleExitGuestMode}
                 onSyncDrive={handleSyncDrive}
                 onConnectWithToken={handleConnectWithToken}
                 onClearCache={handleClearCache}

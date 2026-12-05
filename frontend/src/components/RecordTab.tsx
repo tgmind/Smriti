@@ -573,12 +573,12 @@ export const RecordTab: React.FC<RecordTabProps> = ({
           {/* Top Status Header */}
           <div className="flex items-center justify-between px-1">
             <div className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-emerald-500" />
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-900">
+              <span className="w-2 h-2 rounded-full bg-[var(--smriti-emerald)]" />
+              <span className="text-xs font-bold uppercase tracking-wider text-[var(--smriti-ink)]">
                 Recording Finished
               </span>
             </div>
-            <span className="text-xs font-mono font-semibold text-slate-500">
+            <span className="text-xs font-mono font-semibold text-[var(--smriti-ink-muted)]">
               {formatDuration(recordedDuration)} total
             </span>
           </div>
@@ -595,23 +595,23 @@ export const RecordTab: React.FC<RecordTabProps> = ({
 
           {/* Timeline Bookmarks Bar if any added */}
           {bookmarks.length > 0 && (
-            <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-3 space-y-1.5 shadow-2xs">
-              <div className="flex items-center justify-between text-[11px] font-bold text-slate-700">
+            <div className="bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)] rounded-2xl p-3 space-y-1.5 shadow-2xs">
+              <div className="flex items-center justify-between text-[11px] font-bold text-[var(--smriti-ink)]">
                 <span className="flex items-center gap-1.5">
-                  <Bookmark size={13} className="text-amber-600" />
+                  <Bookmark size={13} className="text-[var(--smriti-gold)]" />
                   <span>Timeline Bookmarks ({bookmarks.length})</span>
                 </span>
-                <span className="text-[10px] text-slate-400 font-mono">Saved with note</span>
+                <span className="text-[10px] text-[var(--smriti-ink-muted)] font-mono">Saved with note</span>
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {bookmarks.map((bm) => (
                   <span
                     key={bm.id}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-mono font-medium text-slate-800 shadow-2xs"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--smriti-surface)] border border-[var(--smriti-border)] text-xs font-mono font-medium text-[var(--smriti-ink)] shadow-2xs"
                   >
-                    <span className="text-amber-600 font-bold">{formatDuration(bm.timestampSeconds)}</span>
-                    <span className="text-slate-400">•</span>
-                    <span className="text-slate-600">{bm.label}</span>
+                    <span className="text-[var(--smriti-gold)] font-bold">{formatDuration(bm.timestampSeconds)}</span>
+                    <span className="text-[var(--smriti-ink-muted)]">•</span>
+                    <span className="text-[var(--smriti-ink-muted)]">{bm.label}</span>
                   </span>
                 ))}
               </div>
@@ -619,13 +619,13 @@ export const RecordTab: React.FC<RecordTabProps> = ({
           )}
 
           {/* 2. SUBJECT ASSIGNMENT (4 Clean Modern Cards) */}
-          <div className="bg-white border border-slate-200/90 rounded-3xl p-4 shadow-2xs space-y-2.5">
+          <div className="bg-[var(--smriti-surface)] border border-[var(--smriti-border)] rounded-3xl p-4 shadow-2xs space-y-2.5">
             <div className="flex items-center justify-between">
-              <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
-                <BookOpen size={13} className="text-slate-400" />
+              <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--smriti-ink-muted)] flex items-center gap-1.5">
+                <BookOpen size={13} className="text-[var(--smriti-ink-muted)]" />
                 <span>Assign to Subject</span>
               </label>
-              <span className="text-[10px] font-mono text-slate-400">
+              <span className="text-[10px] font-mono text-[var(--smriti-ink-muted)]">
                 1 tap assignment
               </span>
             </div>
@@ -644,7 +644,7 @@ export const RecordTab: React.FC<RecordTabProps> = ({
                     className={`p-3 rounded-2xl border text-left transition-all flex items-center gap-3 cursor-pointer ${
                       isSelected
                         ? visual.activeBorder
-                        : 'bg-white border-slate-200/80 hover:border-slate-300 hover:bg-slate-50/50'
+                        : 'bg-[var(--smriti-surface)] border-[var(--smriti-border)] hover:border-[var(--smriti-border-strong)] hover:bg-[var(--smriti-surface-subtle)]/50'
                     }`}
                   >
                     <div className={`w-9 h-9 rounded-xl ${visual.bgClass} ${visual.colorClass} flex items-center justify-center shrink-0 shadow-2xs`}>
@@ -653,16 +653,16 @@ export const RecordTab: React.FC<RecordTabProps> = ({
 
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center justify-between gap-1">
-                        <span className="text-xs font-bold text-slate-900 truncate">
+                        <span className="text-xs font-bold text-[var(--smriti-ink)] truncate">
                           {s.name}
                         </span>
                         {isSelected && (
-                          <div className="w-4 h-4 rounded-full bg-slate-950 text-white flex items-center justify-center shrink-0">
+                          <div className="w-4 h-4 rounded-full bg-[var(--smriti-brand)] text-[var(--smriti-brand-ink)] flex items-center justify-center shrink-0">
                             <Check size={10} strokeWidth={3} />
                           </div>
                         )}
                       </div>
-                      <span className="text-[10px] text-slate-400 font-mono block truncate">
+                      <span className="text-[10px] text-[var(--smriti-ink-muted)] font-mono block truncate">
                         {s.item_count ? `${s.item_count} notes` : 'Folder'}
                       </span>
                     </div>
@@ -673,13 +673,13 @@ export const RecordTab: React.FC<RecordTabProps> = ({
           </div>
 
           {/* 3. LESSON TITLE & CATEGORY CHIPS */}
-          <div className="bg-white border border-slate-200/90 rounded-3xl p-4 shadow-2xs space-y-3">
+          <div className="bg-[var(--smriti-surface)] border border-[var(--smriti-border)] rounded-3xl p-4 shadow-2xs space-y-3">
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--smriti-ink-muted)]">
                   Lesson Title
                 </label>
-                <span className="text-[10px] text-slate-400 font-mono">
+                <span className="text-[10px] text-[var(--smriti-ink-muted)] font-mono">
                   Clear & descriptive
                 </span>
               </div>
@@ -690,18 +690,18 @@ export const RecordTab: React.FC<RecordTabProps> = ({
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="e.g. Thermodynamics Carnot Cycle Derivation"
-                className="w-full bg-slate-50/80 border border-slate-200 focus:border-slate-400 focus:bg-white rounded-xl px-3.5 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none shadow-2xs transition-all font-medium"
+                className="w-full bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)] focus:border-[var(--smriti-border-strong)] focus:bg-[var(--smriti-surface)] rounded-xl px-3.5 py-2.5 text-xs text-[var(--smriti-ink)] placeholder:text-[var(--smriti-ink-muted)] focus:outline-none shadow-2xs transition-all font-medium"
               />
 
               {/* Quick Category Chips (Linear style) */}
               <div className="flex items-center gap-1.5 pt-1 overflow-x-auto no-scrollbar">
-                <span className="text-[10px] text-slate-400 uppercase font-mono mr-0.5 shrink-0">Type:</span>
+                <span className="text-[10px] text-[var(--smriti-ink-muted)] uppercase font-mono mr-0.5 shrink-0">Type:</span>
                 {categoryPills.map((pill) => (
                   <button
                     key={pill}
                     type="button"
                     onClick={() => applyCategory(pill)}
-                    className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-medium transition-all active:scale-95 cursor-pointer whitespace-nowrap"
+                    className="px-2 py-1 rounded-lg bg-[var(--smriti-surface-subtle)] hover:bg-[var(--smriti-border)]/60 text-[var(--smriti-ink)] text-[10px] font-medium transition-all active:scale-95 cursor-pointer whitespace-nowrap border border-[var(--smriti-border)]"
                   >
                     + {pill}
                   </button>
@@ -710,31 +710,31 @@ export const RecordTab: React.FC<RecordTabProps> = ({
             </div>
 
             {/* TAGS & KEY CONCEPTS */}
-            <div className="space-y-2 pt-2 border-t border-slate-100">
+            <div className="space-y-2 pt-2 border-t border-[var(--smriti-border)]">
               <div className="flex items-center justify-between">
-                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
-                  <Tag size={12} className="text-slate-400" />
+                <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--smriti-ink-muted)] flex items-center gap-1.5">
+                  <Tag size={12} className="text-[var(--smriti-ink-muted)]" />
                   <span>Key Concepts & Tags</span>
                 </label>
-                <span className="text-[10px] text-slate-400 font-mono">
+                <span className="text-[10px] text-[var(--smriti-ink-muted)] font-mono">
                   {tags.length} added
                 </span>
               </div>
 
               {/* Active Tags Chips */}
               {tags.length > 0 && (
-                <div className="flex flex-wrap gap-1.5 p-2 rounded-xl bg-slate-50 border border-slate-200/70">
+                <div className="flex flex-wrap gap-1.5 p-2 rounded-xl bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)]">
                   {tags.map((tag) => (
                     <span
                       key={tag}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-mono font-medium text-slate-800 shadow-2xs group"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--smriti-surface)] border border-[var(--smriti-border)] text-xs font-mono font-medium text-[var(--smriti-ink)] shadow-2xs group"
                     >
-                      <span className="text-slate-400">#</span>
+                      <span className="text-[var(--smriti-ink-muted)]">#</span>
                       <span>{tag}</span>
                       <button
                         type="button"
                         onClick={() => removeTag(tag)}
-                        className="text-slate-400 hover:text-rose-600 transition-colors ml-0.5 cursor-pointer"
+                        className="text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-rose)] transition-colors ml-0.5 cursor-pointer"
                         title="Remove tag"
                       >
                         <X size={12} />
@@ -746,7 +746,7 @@ export const RecordTab: React.FC<RecordTabProps> = ({
 
               {/* Suggested Concept Tags from Curriculum */}
               <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
-                <span className="text-[10px] text-slate-400 uppercase font-mono mr-0.5 shrink-0">Suggest:</span>
+                <span className="text-[10px] text-[var(--smriti-ink-muted)] uppercase font-mono mr-0.5 shrink-0">Suggest:</span>
                 {suggestedConcepts.map((concept) => {
                   const isAlreadyAdded = tags.includes(concept);
                   return (
@@ -756,8 +756,8 @@ export const RecordTab: React.FC<RecordTabProps> = ({
                       onClick={() => isAlreadyAdded ? removeTag(concept) : addTag(concept)}
                       className={`px-2.5 py-1 rounded-lg text-[10px] font-medium transition-all active:scale-95 cursor-pointer whitespace-nowrap border ${
                         isAlreadyAdded
-                          ? 'bg-slate-900 border-slate-900 text-white font-bold'
-                          : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
+                          ? 'bg-[var(--smriti-brand)] border-[var(--smriti-brand)] text-[var(--smriti-brand-ink)] font-bold'
+                          : 'bg-[var(--smriti-surface)] border-[var(--smriti-border)] text-[var(--smriti-ink-muted)] hover:border-[var(--smriti-border-strong)] hover:text-[var(--smriti-ink)]'
                       }`}
                     >
                       {isAlreadyAdded ? `✓ ${concept}` : `+ ${concept}`}
@@ -774,7 +774,7 @@ export const RecordTab: React.FC<RecordTabProps> = ({
                   onChange={(e) => setNewTagInput(e.target.value)}
                   onKeyDown={handleTagInputKeyDown}
                   placeholder="Type a custom tag and press Enter or comma..."
-                  className="w-full bg-slate-50/70 border border-slate-200 focus:border-slate-400 focus:bg-white rounded-xl pl-3 pr-16 py-2 text-[11px] text-slate-900 placeholder:text-slate-400 focus:outline-none shadow-2xs transition-all font-mono"
+                  className="w-full bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)] focus:border-[var(--smriti-border-strong)] focus:bg-[var(--smriti-surface)] rounded-xl pl-3 pr-16 py-2 text-[11px] text-[var(--smriti-ink)] placeholder:text-[var(--smriti-ink-muted)] focus:outline-none shadow-2xs transition-all font-mono"
                 />
                 {newTagInput.trim() && (
                   <button
@@ -783,7 +783,7 @@ export const RecordTab: React.FC<RecordTabProps> = ({
                       addTag(newTagInput);
                       setNewTagInput('');
                     }}
-                    className="absolute right-2 px-2 py-0.5 rounded-md bg-slate-900 text-white text-[10px] font-semibold active:scale-95 cursor-pointer"
+                    className="absolute right-2 px-2 py-0.5 rounded-md bg-[var(--smriti-brand)] text-[var(--smriti-brand-ink)] text-[10px] font-semibold active:scale-95 cursor-pointer"
                   >
                     Add
                   </button>
@@ -892,7 +892,7 @@ export const RecordTab: React.FC<RecordTabProps> = ({
             <div
               role="status"
               aria-live="polite"
-              className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-sm space-y-3 animate-in fade-in slide-in-from-bottom-2 duration-300 ring-1 ring-sky-500/10"
+              className="bg-[var(--smriti-surface)] border border-[var(--smriti-border)] rounded-2xl p-4 shadow-sm space-y-3 animate-in fade-in slide-in-from-bottom-2 duration-300 ring-1 ring-sky-500/10"
             >
               {/* Header: Icon, Stage Info & Percentage Badge */}
               <div className="flex items-center justify-between gap-3">
@@ -900,22 +900,22 @@ export const RecordTab: React.FC<RecordTabProps> = ({
                   <div
                     className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border transition-all ${
                       uploadProgress.stage === 'done'
-                        ? 'bg-emerald-50 text-emerald-600 border-emerald-200/80'
+                        ? 'bg-[var(--smriti-emerald)]/12 text-[var(--smriti-emerald)] border-[var(--smriti-emerald)]/30'
                         : uploadProgress.stage === 'error'
-                        ? 'bg-rose-50 text-rose-600 border-rose-200/80'
-                        : 'bg-sky-50 text-sky-600 border-sky-200/80 shadow-2xs'
+                        ? 'bg-[var(--smriti-rose)]/12 text-[var(--smriti-rose)] border-[var(--smriti-rose)]/30'
+                        : 'bg-sky-500/12 text-sky-500 border-sky-500/30 shadow-2xs'
                     }`}
                   >
                     {uploadProgress.stage === 'done' ? (
-                      <CheckCircle2 size={18} className="text-emerald-600" />
+                      <CheckCircle2 size={18} className="text-[var(--smriti-emerald)]" />
                     ) : uploadProgress.stage === 'error' ? (
-                      <AlertCircle size={18} className="text-rose-600" />
+                      <AlertCircle size={18} className="text-[var(--smriti-rose)]" />
                     ) : (
                       <Cloud size={18} className="text-[var(--smriti-brand)]" />
                     )}
                   </div>
                   <div className="min-w-0">
-                    <h4 className="text-xs font-bold text-slate-900 truncate">
+                    <h4 className="text-xs font-bold text-[var(--smriti-ink)] truncate">
                       {uploadProgress.stage === 'done'
                         ? 'Backup Complete'
                         : uploadProgress.stage === 'error'
@@ -926,7 +926,7 @@ export const RecordTab: React.FC<RecordTabProps> = ({
                         ? 'Optimizing Audio'
                         : 'Saving Audio Note'}
                     </h4>
-                    <p className="text-[11px] text-slate-500 truncate mt-0.5">
+                    <p className="text-[11px] text-[var(--smriti-ink-muted)] truncate mt-0.5">
                       {uploadProgress.message || 'Processing and synchronizing note...'}
                     </p>
                   </div>
@@ -938,10 +938,10 @@ export const RecordTab: React.FC<RecordTabProps> = ({
                     data-testid="upload-percentage"
                     className={`font-mono font-bold text-xs px-2.5 py-1 rounded-full border transition-all shadow-2xs ${
                       uploadProgress.stage === 'done'
-                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80'
+                        ? 'bg-[var(--smriti-emerald)]/12 text-[var(--smriti-emerald)] border-[var(--smriti-emerald)]/30'
                         : uploadProgress.stage === 'error'
-                        ? 'bg-amber-50 text-amber-700 border-amber-200/80'
-                        : 'bg-sky-50 text-sky-700 border-sky-200/80'
+                        ? 'bg-amber-500/12 text-[var(--smriti-gold)] border-amber-500/30'
+                        : 'bg-sky-500/12 text-sky-500 border-sky-500/30'
                     }`}
                   >
                     {uploadProgress.percent}%
@@ -951,7 +951,7 @@ export const RecordTab: React.FC<RecordTabProps> = ({
 
               {/* Modern Aesthetic Multi-Stop Progress Bar with Shimmer */}
               <div className="space-y-1.5">
-                <div className="w-full bg-slate-100/90 border border-slate-200/60 rounded-full h-3 p-0.5 overflow-hidden relative shadow-inner">
+                <div className="w-full bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)] rounded-full h-3 p-0.5 overflow-hidden relative shadow-inner">
                   <div
                     data-testid="upload-progress-bar"
                     role="progressbar"

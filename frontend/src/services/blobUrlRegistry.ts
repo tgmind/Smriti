@@ -1,6 +1,6 @@
 /**
  * Centralized Blob URL Registry to prevent memory leaks and stale object URLs
- * across guest/signed-in cache clears and audio reloads.
+ * across signed-in account cache clears and audio reloads.
  */
 class BlobUrlRegistry {
   private urlsByKey: Map<string, string> = new Map();

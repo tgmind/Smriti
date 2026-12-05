@@ -27,20 +27,21 @@ describe('AuthScreen - Vedic Gateway & Google Onboarding', () => {
     });
   });
 
-  it('renders Vedic branding and memory philosophy cards', () => {
-    const html = renderToString(<AuthScreen onAuthenticated={vi.fn()} onExploreGuest={vi.fn()} />);
+  it('renders Vedic branding and memory philosophy cards without Guest Mode', () => {
+    const html = renderToString(<AuthScreen onAuthenticated={vi.fn()} />);
 
     expect(html).toContain('Smriti');
     expect(html).toContain('The Vedic Memory');
     expect(html).toContain('Etch any knowledge into permanent memory.');
     expect(html).toContain('Personal Google Drive');
     expect(html).toContain('Continue with Google');
-    expect(html).toContain('Explore as Guest (Offline Storage Only)');
+    expect(html).not.toContain('Explore as Guest');
+    expect(html).not.toContain('Guest Mode');
     expect(html).toContain('drive.file');
   });
 
   it('contains Vedic proverb and privacy guarantees', () => {
-    const html = renderToString(<AuthScreen onAuthenticated={vi.fn()} onExploreGuest={vi.fn()} />);
+    const html = renderToString(<AuthScreen onAuthenticated={vi.fn()} />);
 
     expect(html).toContain('अभ्यासाद् धार्यते विद्या');
     expect(html).toContain('100% Private &amp; Safe');
@@ -48,7 +49,7 @@ describe('AuthScreen - Vedic Gateway & Google Onboarding', () => {
   });
 
   it('renders Maa Saraswati Ji art with sacred Vedic mandala halo and responsive height clamping', () => {
-    const html = renderToString(<AuthScreen onAuthenticated={vi.fn()} onExploreGuest={vi.fn()} />);
+    const html = renderToString(<AuthScreen onAuthenticated={vi.fn()} />);
 
     // Responsive scaling with fluid clamp to ensure single static page fit without scrollbar or voids
     expect(html).toContain('w-[clamp(125px,27.5vh,248px)]');
@@ -61,7 +62,7 @@ describe('AuthScreen - Vedic Gateway & Google Onboarding', () => {
   });
 
   it('adds distinct breathing space and framed presentation between narrative and sacred shloka', () => {
-    const html = renderToString(<AuthScreen onAuthenticated={vi.fn()} onExploreGuest={vi.fn()} />);
+    const html = renderToString(<AuthScreen onAuthenticated={vi.fn()} />);
 
     // Verified distinct spacing between narrative text and shloka element
     expect(html).toContain('This is the foundation of Smriti App.');
@@ -70,7 +71,7 @@ describe('AuthScreen - Vedic Gateway & Google Onboarding', () => {
   });
 
   it('does NOT render errors as an inline card disrupting the UI flow, using fixed floating toast instead', () => {
-    const html = renderToString(<AuthScreen onAuthenticated={vi.fn()} onExploreGuest={vi.fn()} />);
+    const html = renderToString(<AuthScreen onAuthenticated={vi.fn()} />);
 
     // Zero inline error alert cards inside the UI layout flow
     expect(html).not.toContain('bg-rose-50 border border-rose-200 text-rose-800');
@@ -78,7 +79,7 @@ describe('AuthScreen - Vedic Gateway & Google Onboarding', () => {
   });
 
   it('enforces a single static page with zero scrolling and hidden scrollbars on all devices', () => {
-    const html = renderToString(<AuthScreen onAuthenticated={vi.fn()} onExploreGuest={vi.fn()} />);
+    const html = renderToString(<AuthScreen onAuthenticated={vi.fn()} />);
 
     // Fixed inset viewport-locked container with no scrolling or bottom overflow
     expect(html).toContain('fixed inset-0');
@@ -92,7 +93,7 @@ describe('AuthScreen - Vedic Gateway & Google Onboarding', () => {
     localStorage.setItem('smriti_blocked_user', 'true');
     localStorage.setItem('smriti_blocked_reason', 'Account suspended by institution admin.');
 
-    const html = renderToString(<AuthScreen onAuthenticated={vi.fn()} onExploreGuest={vi.fn()} />);
+    const html = renderToString(<AuthScreen onAuthenticated={vi.fn()} />);
 
     expect(html).toContain('Access Suspended');
     expect(html).toContain('Account suspended by institution admin.');

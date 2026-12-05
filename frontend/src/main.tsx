@@ -18,11 +18,11 @@ const SESSION_PREFIXES = [
   'smriti_drive_',
   'smriti_blocked_',
   'smriti_settings',
+  'smriti_guest_',
 ];
 
 const SESSION_EXACT_KEYS = new Set([
   'smriti_active_uid',
-  'smriti_guest_mode',
   'smriti_subjects',
   'smriti_audio_items',
   'smriti_revisions',

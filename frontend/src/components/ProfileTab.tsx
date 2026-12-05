@@ -34,12 +34,10 @@ interface ProfileTabProps {
   revisionItems: RevisionItem[];
   dailyStats: DailyStudyStats[];
   isDriveConnected: boolean;
-  isGuestMode?: boolean;
   isSyncingDrive?: boolean;
   onUpdateSettings: (settings: Partial<UserSettings>) => void;
   onConnectDrive: () => void;
   onDisconnectDrive: () => void;
-  onExitGuestMode?: () => void;
   onSyncDrive?: () => void;
   onConnectWithToken?: (token: string) => Promise<void>;
   onClearCache: (emptySlate?: boolean) => Promise<void> | void;
@@ -52,12 +50,10 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
   revisionItems,
   dailyStats,
   isDriveConnected,
-  isGuestMode = false,
   isSyncingDrive = false,
   onUpdateSettings,
   onConnectDrive,
   onDisconnectDrive,
-  onExitGuestMode,
   onSyncDrive,
   onConnectWithToken,
   onClearCache
@@ -108,11 +104,11 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
   const renderSyncCallout = () => {
     if (networkType === 'offline') {
       return (
-        <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex items-start gap-2.5">
-          <CloudOff size={16} className="text-slate-500 shrink-0 mt-0.5" />
-          <div className="min-w-0 flex-1 text-slate-700">
+        <div className="p-3 rounded-xl bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)] flex items-start gap-2.5">
+          <CloudOff size={16} className="text-[var(--smriti-ink-muted)] shrink-0 mt-0.5" />
+          <div className="min-w-0 flex-1 text-[var(--smriti-ink)]">
             <div className="text-[11.5px] font-bold leading-tight">Offline • Local Storage Active</div>
-            <p className="text-[11px] text-slate-500 mt-1 leading-relaxed break-words">
+            <p className="text-[11px] text-[var(--smriti-ink-muted)] mt-1 leading-relaxed break-words">
               No internet connection detected. Changes are saved safely on this device and will auto-sync to Google Drive once reconnected.
             </p>
           </div>
@@ -123,12 +119,12 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
     if (wifiOnly) {
       if (networkType === 'cellular') {
         return (
-          <div className="p-3 rounded-xl bg-amber-50/90 border border-amber-300/80 flex items-start justify-between gap-3 flex-wrap sm:flex-nowrap">
+          <div className="p-3 rounded-xl bg-amber-50/90 dark:bg-amber-950/40 border border-amber-300/80 dark:border-amber-700/50 flex items-start justify-between gap-3 flex-wrap sm:flex-nowrap">
             <div className="flex items-start gap-2.5 min-w-0 flex-1">
-              <PauseCircle size={16} className="text-amber-600 shrink-0 mt-0.5" />
-              <div className="min-w-0 flex-1 text-amber-950">
+              <PauseCircle size={16} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+              <div className="min-w-0 flex-1 text-amber-950 dark:text-amber-100">
                 <div className="text-[11.5px] font-bold leading-tight">Mobile Data Detected • Sync Paused</div>
-                <p className="text-[11px] text-amber-800/90 mt-1 leading-relaxed break-words">
+                <p className="text-[11px] text-amber-800/90 dark:text-amber-200/85 mt-1 leading-relaxed break-words">
                   Sync is paused to protect your cellular data plan. Files remain safely stored on this device until you connect to Wi-Fi.
                 </p>
               </div>
@@ -149,13 +145,13 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
       }
 
       return (
-        <div className="p-3 rounded-xl bg-emerald-50/80 border border-emerald-200/90 flex items-start gap-2.5">
+        <div className="p-3 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200/90 dark:border-emerald-700/50 flex items-start gap-2.5">
           <div className="relative flex h-2 w-2 shrink-0 mt-1">
-            <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-600"></span>
+            <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-600 dark:bg-emerald-400"></span>
           </div>
-          <div className="min-w-0 flex-1 text-emerald-950">
+          <div className="min-w-0 flex-1 text-emerald-950 dark:text-emerald-100">
             <div className="text-[11.5px] font-bold leading-tight">Wi-Fi Connected • Auto-Sync Active</div>
-            <p className="text-[11px] text-emerald-800/90 mt-1 leading-relaxed break-words">
+            <p className="text-[11px] text-emerald-800/90 dark:text-emerald-200/85 mt-1 leading-relaxed break-words">
               Audio recordings, notes, and revisions automatically sync to Google Drive over Wi-Fi without using mobile data.
             </p>
           </div>
@@ -164,13 +160,13 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
     }
 
     return (
-      <div className="p-3 rounded-xl bg-sky-50/80 border border-sky-200/90 flex items-start gap-2.5">
+      <div className="p-3 rounded-xl bg-sky-50/80 dark:bg-sky-950/40 border border-sky-200/90 dark:border-sky-700/50 flex items-start gap-2.5">
         <div className="relative flex h-2 w-2 shrink-0 mt-1">
-          <span className="relative inline-flex rounded-full h-2 w-2 bg-sky-600"></span>
+          <span className="relative inline-flex rounded-full h-2 w-2 bg-sky-600 dark:bg-sky-400"></span>
         </div>
-        <div className="min-w-0 flex-1 text-sky-950">
+        <div className="min-w-0 flex-1 text-sky-950 dark:text-sky-100">
           <div className="text-[11.5px] font-bold leading-tight">Unrestricted Sync Active</div>
-          <p className="text-[11px] text-sky-800/90 mt-1 leading-relaxed break-words">
+          <p className="text-[11px] text-sky-800/90 dark:text-sky-200/85 mt-1 leading-relaxed break-words">
             Files sync to Google Drive across all available networks, including cellular mobile data and Wi-Fi.
           </p>
         </div>
@@ -196,55 +192,51 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
       </div>
 
       {/* User Profile Card */}
-      {!isGuestMode && (
-        <div className="bg-[var(--smriti-surface)] border border-[var(--smriti-border)] rounded-[24px] p-4 text-center space-y-2 shadow-2xs">
-          <div
-            className={`w-16 h-16 rounded-full flex items-center justify-center mx-auto shadow-2xs overflow-hidden transition-all ${
-              isDriveConnected
-                ? 'ring-4 ring-[var(--smriti-emerald)]/35 bg-[var(--smriti-emerald)]/15 text-2xl font-black text-[var(--smriti-emerald)]'
-                : 'ring-4 ring-[var(--smriti-border)] bg-[var(--smriti-surface-subtle)] text-[var(--smriti-ink-muted)]'
-            }`}
-          >
-            {isDriveConnected ? (
-              googleDriveService.getUserProfile()?.picture ? (
-                <img
-                  src={googleDriveService.getUserProfile()!.picture}
-                  alt="Google Account Avatar"
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                <span className="text-xl font-bold font-mono">
-                  {(googleDriveService.getUserProfile()?.name || 'G')[0].toUpperCase()}
-                </span>
-              )
+      <div className="bg-[var(--smriti-surface)] border border-[var(--smriti-border)] rounded-[24px] p-4 text-center space-y-2 shadow-2xs">
+        <div
+          className={`w-16 h-16 rounded-full flex items-center justify-center mx-auto shadow-2xs overflow-hidden transition-all ${
+            isDriveConnected
+              ? 'ring-4 ring-[var(--smriti-emerald)]/35 bg-[var(--smriti-emerald)]/15 text-2xl font-black text-[var(--smriti-emerald)]'
+              : 'ring-4 ring-[var(--smriti-border)] bg-[var(--smriti-surface-subtle)] text-[var(--smriti-ink-muted)]'
+          }`}
+        >
+          {isDriveConnected ? (
+            googleDriveService.getUserProfile()?.picture ? (
+              <img
+                src={googleDriveService.getUserProfile()!.picture}
+                alt="Google Account Avatar"
+                className="w-full h-full object-cover"
+              />
             ) : (
-              <User size={26} strokeWidth={1.8} />
-            )}
-          </div>
-          <div>
-            <h2 className="text-base font-bold text-[var(--smriti-ink)] tracking-tight">
-              {isDriveConnected
-                ? googleDriveService.getUserProfile()?.name || 'Connected Google Account'
-                : 'Local Account'}
-            </h2>
-            <p className="text-xs text-[var(--smriti-ink-muted)] font-mono mt-0.5">
-              {isDriveConnected
-                ? googleDriveService.getUserProfile()?.email || 'Google Drive Connected'
-                : 'Offline Mode • Local Storage'}
-            </p>
-          </div>
+              <span className="text-xl font-bold font-mono">
+                {(googleDriveService.getUserProfile()?.name || 'G')[0].toUpperCase()}
+              </span>
+            )
+          ) : (
+            <User size={26} strokeWidth={1.8} />
+          )}
         </div>
-      )}
+        <div>
+          <h2 className="text-base font-bold text-[var(--smriti-ink)] tracking-tight">
+            {isDriveConnected
+              ? googleDriveService.getUserProfile()?.name || 'Connected Google Account'
+              : 'Local Account'}
+          </h2>
+          <p className="text-xs text-[var(--smriti-ink-muted)] font-mono mt-0.5">
+            {isDriveConnected
+              ? googleDriveService.getUserProfile()?.email || 'Google Drive Connected'
+              : 'Offline Mode • Local Storage'}
+          </p>
+        </div>
+      </div>
 
       {/* Google Drive Storage (Realistic Quota, Recharts Breakdown & Progress) */}
       <GoogleDriveStorage
         audioItems={audioItems}
         isDriveConnected={isDriveConnected}
-        isGuestMode={isGuestMode}
         isSyncingDrive={isSyncingDrive}
         onConnectDrive={onConnectDrive}
         onDisconnectDrive={onDisconnectDrive}
-        onExitGuestMode={onExitGuestMode}
         onSyncDrive={onSyncDrive}
         onConnectWithToken={onConnectWithToken}
       />
@@ -572,53 +564,53 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
               }
             }}
           >
-            <div className="w-full max-w-sm bg-white rounded-3xl p-5 sm:p-6 space-y-4 shadow-2xl border border-slate-200/90 my-auto max-h-[90vh] overflow-y-auto animate-in zoom-in-95 duration-200">
+            <div className="w-full max-w-sm bg-[var(--smriti-surface)] rounded-3xl p-5 sm:p-6 space-y-4 shadow-2xl border border-[var(--smriti-border)] my-auto max-h-[90vh] overflow-y-auto animate-in zoom-in-95 duration-200">
               <div className="flex items-center gap-3">
-                <div className="size-11 rounded-2xl bg-rose-50 text-rose-600 border border-rose-200/60 flex items-center justify-center shrink-0 shadow-2xs">
+                <div className="size-11 rounded-2xl bg-[var(--smriti-rose)]/12 text-[var(--smriti-rose)] border border-[var(--smriti-rose)]/25 flex items-center justify-center shrink-0 shadow-2xs">
                   <Trash2 size={20} />
                 </div>
                 <div className="min-w-0">
-                  <h3 id="clear-cache-dialog-title" className="text-sm font-bold text-slate-900 leading-snug">
+                  <h3 id="clear-cache-dialog-title" className="text-sm font-bold text-[var(--smriti-ink)] leading-snug">
                     Clear Storage & Cache
                   </h3>
-                  <p className="text-xs text-slate-500 mt-0.5">
+                  <p className="text-xs text-[var(--smriti-ink-muted)] mt-0.5">
                     Safe device cleanup & reset
                   </p>
                 </div>
               </div>
 
               {/* Live Storage Breakdown Card */}
-              <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-100 space-y-2">
-                <div className="flex items-center justify-between text-xs text-slate-600">
+              <div className="p-3.5 bg-[var(--smriti-surface-subtle)] rounded-2xl border border-[var(--smriti-border)] space-y-2">
+                <div className="flex items-center justify-between text-xs text-[var(--smriti-ink-muted)]">
                   <span className="flex items-center gap-1.5 font-medium">
-                    <Database size={13} className="text-amber-600" /> Streaming Audio Cache:
+                    <Database size={13} className="text-[var(--smriti-gold)]" /> Streaming Audio Cache:
                   </span>
-                  <span className="font-mono font-bold text-slate-900">
+                  <span className="font-mono font-bold text-[var(--smriti-ink)]">
                     {formatMb(storageInfo.cachedAudioBytes)} MB
                   </span>
                 </div>
-                <div className="flex items-center justify-between text-xs text-slate-600">
+                <div className="flex items-center justify-between text-xs text-[var(--smriti-ink-muted)]">
                   <span className="flex items-center gap-1.5 font-medium">
-                    <HardDrive size={13} className="text-indigo-600" /> Offline Downloaded Lessons:
+                    <HardDrive size={13} className="text-indigo-500" /> Offline Downloaded Lessons:
                   </span>
-                  <span className="font-mono font-bold text-slate-900">
+                  <span className="font-mono font-bold text-[var(--smriti-ink)]">
                     {formatMb(storageInfo.explicitDownloadsBytes)} MB
                   </span>
                 </div>
-                <div className="pt-2 border-t border-slate-200/70 flex items-center justify-between text-xs font-bold text-slate-800">
+                <div className="pt-2 border-t border-[var(--smriti-border)] flex items-center justify-between text-xs font-bold text-[var(--smriti-ink)]">
                   <span>Total Cache To Free:</span>
-                  <span className="font-mono text-rose-600">
+                  <span className="font-mono text-[var(--smriti-rose)]">
                     {formatMb(storageInfo.cachedAudioBytes + storageInfo.explicitDownloadsBytes)} MB
                   </span>
                 </div>
               </div>
 
               {isDriveConnected ? (
-                <div className="text-[11px] text-emerald-800 bg-emerald-50/80 p-2.5 rounded-xl border border-emerald-200/60 leading-relaxed">
+                <div className="text-[11px] text-emerald-800 dark:text-emerald-200 bg-emerald-50/80 dark:bg-emerald-950/40 p-2.5 rounded-xl border border-emerald-200/60 dark:border-emerald-700/50 leading-relaxed">
                   ✓ <strong>Google Drive Cloud Safe:</strong> All your audio files and revisions in your personal Google Drive are unaffected and can be re-synced anytime.
                 </div>
               ) : (
-                <div className="text-[11px] text-amber-800 bg-amber-50/80 p-2.5 rounded-xl border border-amber-200/60 leading-relaxed">
+                <div className="text-[11px] text-amber-800 dark:text-amber-200 bg-amber-50/80 dark:bg-amber-950/40 p-2.5 rounded-xl border border-amber-200/60 dark:border-amber-700/50 leading-relaxed">
                   Notice: Resetting to an empty slate purges local offline notes and audio from this device.
                 </div>
               )}
@@ -670,9 +662,9 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                       setIsClearing(false);
                     }
                   }}
-                  className="w-full py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200/80 active:scale-[0.98] text-slate-700 text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer disabled:opacity-60"
+                  className="w-full py-2 px-3 rounded-xl bg-[var(--smriti-surface-subtle)] hover:bg-[var(--smriti-border)]/50 active:scale-[0.98] text-[var(--smriti-ink)] border border-[var(--smriti-border)] text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer disabled:opacity-60"
                 >
-                  <Database size={13} className="text-slate-500" />
+                  <Database size={13} className="text-[var(--smriti-ink-muted)]" />
                   <span>Clear Streaming Cache Only</span>
                 </button>
 
@@ -681,7 +673,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                   type="button"
                   disabled={isClearing}
                   onClick={() => setShowClearModal(false)}
-                  className="w-full py-1.5 text-center text-xs text-slate-500 hover:text-slate-700 font-medium cursor-pointer transition-colors"
+                  className="w-full py-1.5 text-center text-xs text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-ink)] font-medium cursor-pointer transition-colors"
                 >
                   Cancel
                 </button>
