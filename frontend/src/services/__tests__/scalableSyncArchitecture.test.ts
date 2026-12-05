@@ -339,4 +339,41 @@ describe('Scalable Cross-Session Supabase Sync & Free-Tier Safeguards', () => {
     expect(res.authRequired).toBe(true);
     expect(mockRpc).not.toHaveBeenCalled();
   });
+
+  it('surfaces ok:false and error when rpc_pull_workspace_changes or rpc_sync_workspace_delta fails on DB', async () => {
+    vi.resetModules();
+    const mockRpc = vi.fn().mockResolvedValueOnce({
+      data: null,
+      error: { code: '42703', message: 'column "play_count" does not exist' },
+    });
+    const mockGetSession = vi.fn().mockResolvedValue({
+      data: { session: { user: { id: 'user-err-1', email: 'err@smriti.app' } } },
+    });
+
+    vi.doMock('@supabase/supabase-js', () => ({
+      createClient: () => ({
+        auth: { getSession: mockGetSession },
+        rpc: mockRpc,
+      }),
+    }));
+
+    vi.stubEnv('VITE_SUPABASE_URL', 'https://example.supabase.co');
+    vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'anon-test-key');
+
+    const supabaseMod = await import('../supabase');
+    const pullErr = await supabaseMod.pullWorkspaceDeltaFromSupabase({ forceFull: true });
+    expect(pullErr.ok).toBe(false);
+    expect(pullErr.error).toContain('play_count');
+
+    mockRpc.mockResolvedValueOnce({
+      data: null,
+      error: { code: '42703', message: 'column "play_count" does not exist' },
+    });
+    const pushErr = await supabaseMod.pushWorkspaceDeltaToSupabase({
+      audioUpserts: [{ id: 'aud-1', title: 'Track', play_count: 50 }],
+      dailyStats: [{ study_date: '2026-12-05', total_listening_seconds: 120, completed_plays: 50, assessments_taken: 0, successful_recalls: 0 }],
+    });
+    expect(pushErr.ok).toBe(false);
+    expect(pushErr.error).toContain('play_count');
+  });
 });

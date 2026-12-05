@@ -91,6 +91,17 @@ const purgeLegacyGuestKeys = () => {
   }
 };
 
+const generateEntityUuid = (): string => {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+};
+
 const loadUserSubjects = (): Subject[] => {
   if (typeof window === 'undefined') return DEFAULT_SUBJECTS;
   const saved = localStorage.getItem('smriti_subjects');
@@ -305,17 +316,23 @@ export const App: React.FC = () => {
     }
   }, [isDriveConnected]);
 
-  // Background non-blocking sync tasks (e.g., folder deletion, audio deletion, Drive sync)
+  // Background non-blocking sync tasks & unified cross-device sync telemetry
   const [activeSyncTasks, setActiveSyncTasks] = useState<ActiveSyncTask[]>([]);
   const [syncState, setSyncState] = useState<'idle' | 'syncing' | 'waiting_for_wifi' | 'offline' | 'error' | 'disconnected'>('idle');
+  const [pendingOutboxCount, setPendingOutboxCount] = useState<number>(0);
+  const [lastCloudSyncAt, setLastCloudSyncAt] = useState<string | null>(null);
+  const [lastCloudSyncError, setLastCloudSyncError] = useState<string | null>(null);
 
   const audioItemsRef = useRef(audioItems);
   audioItemsRef.current = audioItems;
   const subjectsRef = useRef(subjects);
   subjectsRef.current = subjects;
+  const dailyStatsRef = useRef(dailyStats);
+  dailyStatsRef.current = dailyStats;
   const syncInFlightRef = useRef<Promise<void> | null>(null);
   const lastAutoSyncAtRef = useRef<number>(0);
   const outboxFlushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const driveCatalogSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const getActiveSyncUid = useCallback((): string => {
     const email = googleDriveService.getUserProfile()?.email;
@@ -327,22 +344,63 @@ export const App: React.FC = () => {
     return 'local';
   }, []);
 
+  useEffect(() => {
+    const refreshPending = () => {
+      syncOutbox
+        .getPendingCount(getActiveSyncUid())
+        .then(setPendingOutboxCount)
+        .catch(() => {});
+    };
+    refreshPending();
+    return syncOutbox.subscribe(refreshPending);
+  }, [getActiveSyncUid, isDriveConnected]);
+
+  const scheduleDriveCatalogSave = useCallback(
+    (delayMs = 1200) => {
+      if (!googleDriveService.isConnected()) return;
+      if (driveCatalogSaveTimerRef.current) {
+        clearTimeout(driveCatalogSaveTimerRef.current);
+      }
+      driveCatalogSaveTimerRef.current = setTimeout(() => {
+        driveCatalogSaveTimerRef.current = null;
+        if (!googleDriveService.isConnected()) return;
+        const perm = networkService.canSync(userSettings.offline_sync_wifi_only);
+        if (!perm.allowed) return;
+        googleDriveService
+          .saveCatalog({
+            subjects: subjectsRef.current,
+            audioItems: audioItemsRef.current,
+          })
+          .catch(() => {});
+      }, delayMs);
+    },
+    [userSettings.offline_sync_wifi_only]
+  );
+
   const flushOutboxToSupabase = useCallback(async (): Promise<{
     flushed: number;
+    failed: number;
+    remaining: number;
     authRequired?: boolean;
+    error?: string;
   }> => {
     if (!networkService.isOnline() || !isSupabaseConfigured) {
-      return { flushed: 0 };
+      return { flushed: 0, failed: 0, remaining: pendingOutboxCount };
     }
     const status = await getSupabaseSyncStatus();
     if (status !== 'active') {
-      return { flushed: 0, authRequired: status === 'auth_required' };
+      return {
+        flushed: 0,
+        failed: 0,
+        remaining: pendingOutboxCount,
+        authRequired: status === 'auth_required',
+      };
     }
 
     const activeUid = getActiveSyncUid();
     await syncOutbox.adoptLocalMutations(activeUid);
 
-    let totalFlushed = 0;
+    let batchErrorMessage: string | undefined;
     const res = await syncOutbox.flushBatch(activeUid, async (items) => {
       const playbackEvents = items.filter((i) => i.type === 'PLAYBACK_EVENT');
       const deltaItems = items.filter((i) => i.type !== 'PLAYBACK_EVENT');
@@ -360,9 +418,10 @@ export const App: React.FC = () => {
           endTs: evt.payload.endTs,
         });
         if (!syncRes.synced) {
-          throw new Error(
-            syncRes.authRequired ? 'Supabase session missing' : 'Failed syncing playback event'
-          );
+          batchErrorMessage = syncRes.authRequired
+            ? 'Supabase session missing'
+            : 'Failed syncing playback event';
+          throw new Error(batchErrorMessage);
         }
         if (typeof syncRes.playCount === 'number') {
           playCountService.hydrateServerCounts([
@@ -376,7 +435,7 @@ export const App: React.FC = () => {
         }
       }
 
-      // 2. Coalesce remaining catalog/subject/favorite/bookmark/revision/settings updates into 1 batched RPC
+      // 2. Coalesce remaining catalog/subject/favorite/bookmark/revision/settings/stats updates into 1 batched RPC
       if (deltaItems.length > 0) {
         const subjectMap = new Map<string, any>();
         const audioMap = new Map<string, any>();
@@ -384,6 +443,7 @@ export const App: React.FC = () => {
         const deletedDriveIds = new Set<string>();
         const deletedSubjectIds = new Set<string>();
         const revisionMap = new Map<string, any>();
+        const dailyStatsMap = new Map<string, DailyStudyStats>();
         let latestSettings: UserSettings | null = null;
 
         for (const item of deltaItems) {
@@ -402,9 +462,13 @@ export const App: React.FC = () => {
             item.type === 'RENAME_ITEM' ||
             item.type === 'MOVE_ITEM'
           ) {
-            const key = p.google_drive_file_id || p.id || item.entityKey;
+            const { dailyStat, ...audioFields } = p;
+            const key = audioFields.google_drive_file_id || audioFields.id || item.entityKey;
             if (key) {
-              audioMap.set(key, { ...(audioMap.get(key) || {}), ...p });
+              audioMap.set(key, { ...(audioMap.get(key) || {}), ...audioFields });
+            }
+            if (dailyStat && dailyStat.study_date) {
+              dailyStatsMap.set(dailyStat.study_date, dailyStat);
             }
           } else if (item.type === 'UPSERT_REVISION' && p.id) {
             revisionMap.set(p.id, p);
@@ -421,16 +485,31 @@ export const App: React.FC = () => {
           deletedSubjectIds: Array.from(deletedSubjectIds),
           revisions: Array.from(revisionMap.values()),
           settings: latestSettings,
+          dailyStats: Array.from(dailyStatsMap.values()),
         });
         if (!pushRes.ok) {
-          throw new Error(pushRes.skippedAuth ? 'Supabase session missing' : 'Failed pushing workspace delta');
+          batchErrorMessage = pushRes.skippedAuth
+            ? 'Supabase session missing'
+            : pushRes.error || 'Failed pushing workspace delta';
+          throw new Error(batchErrorMessage);
         }
       }
     });
 
-    totalFlushed += res.processed;
-    return { flushed: totalFlushed };
-  }, [getActiveSyncUid]);
+    if (res.failed > 0) {
+      setLastCloudSyncError(batchErrorMessage || 'Cloud mutation failed and will retry');
+    } else if (res.processed > 0) {
+      setLastCloudSyncError(null);
+      setLastCloudSyncAt(new Date().toISOString());
+    }
+
+    return {
+      flushed: res.processed,
+      failed: res.failed,
+      remaining: res.remaining,
+      error: res.failed > 0 ? batchErrorMessage || 'Outbox flush failed' : undefined,
+    };
+  }, [getActiveSyncUid, pendingOutboxCount]);
 
   const scheduleOutboxFlush = useCallback(
     (delayMs = 1500) => {
@@ -487,17 +566,26 @@ export const App: React.FC = () => {
 
   const applyWorkspaceHydration = useCallback(
     async (options?: { forceFull?: boolean }): Promise<{
+      ok: boolean;
       hasChanges: boolean;
       authRequired?: boolean;
+      error?: string;
     }> => {
       try {
         const pull = await pullWorkspaceDeltaFromSupabase({ forceFull: options?.forceFull });
         if (pull.authRequired) {
-          return { hasChanges: false, authRequired: true };
+          return { ok: false, hasChanges: false, authRequired: true };
         }
+        if (!pull.ok) {
+          setLastCloudSyncError(pull.error || 'Supabase workspace sync error');
+          return { ok: false, hasChanges: false, error: pull.error };
+        }
+        setLastCloudSyncError(null);
+        setLastCloudSyncAt(new Date().toISOString());
+
         const ws = pull.workspace;
         if (!ws) {
-          return { hasChanges: pull.hasChanges };
+          return { ok: true, hasChanges: pull.hasChanges };
         }
 
         if (ws.profile?.is_blocked) {
@@ -525,6 +613,9 @@ export const App: React.FC = () => {
             persistAudioItems(nextAudios);
             return nextAudios;
           });
+          if (googleDriveService.isConnected()) {
+            scheduleDriveCatalogSave(1500);
+          }
         }
 
         if (ws.dailyStats.length > 0) {
@@ -555,13 +646,70 @@ export const App: React.FC = () => {
           });
         }
 
-        return { hasChanges: pull.hasChanges };
-      } catch (err) {
+        return { ok: true, hasChanges: pull.hasChanges };
+      } catch (err: any) {
+        const msg = err?.message || 'Workspace hydration failed';
         console.warn('[App] Workspace hydration note:', err);
-        return { hasChanges: false };
+        setLastCloudSyncError(msg);
+        return { ok: false, hasChanges: false, error: msg };
       }
     },
-    [getActiveSyncUid]
+    [getActiveSyncUid, scheduleDriveCatalogSave]
+  );
+
+  const pushCatalogSnapshotToSupabase = useCallback(
+    async (subjectsSnapshot: Subject[], audioSnapshot: AudioItem[], statsSnapshot: DailyStudyStats[]) => {
+      if (!networkService.isOnline() || !isSupabaseConfigured) {
+        return { ok: false, skippedAuth: false, error: 'Offline or unconfigured' };
+      }
+      const supaStatus = await getSupabaseSyncStatus();
+      if (supaStatus !== 'active') {
+        return { ok: false, skippedAuth: true };
+      }
+      const audioUpserts = audioSnapshot
+        .filter((a) => !googleDriveService.isTombstoned(a))
+        .map((a) => ({
+          id: a.id,
+          title: a.title,
+          subject_name: a.subject_name,
+          duration_seconds: a.duration_seconds,
+          source_type: a.source_type,
+          file_format: a.file_format,
+          google_drive_file_id: a.google_drive_file_id,
+          file_size_bytes: a.file_size_bytes,
+          audio_enhancement_applied: a.audio_enhancement_applied,
+          is_favorite: a.is_favorite,
+          bookmarks: a.bookmarks,
+          play_count: Math.max(
+            Number(a.play_count || 0),
+            playCountService.getPlayCount(a.id, a.google_drive_file_id)
+          ),
+          last_played_at: a.last_played_at || a.last_listened_at,
+          last_listened_at: a.last_listened_at,
+          created_at: a.created_at,
+        }));
+
+      const pushRes = await pushWorkspaceDeltaToSupabase({
+        subjects: subjectsSnapshot.map((s) => ({
+          id: s.id,
+          name: s.name,
+          icon_name: s.icon_name,
+          color_hex: s.color_hex,
+          description: s.description,
+          sort_order: s.sort_order,
+        })),
+        audioUpserts,
+        dailyStats: statsSnapshot.slice(-30),
+      });
+      if (pushRes.ok) {
+        setLastCloudSyncError(null);
+        setLastCloudSyncAt(new Date().toISOString());
+      } else if (!pushRes.skippedAuth) {
+        setLastCloudSyncError(pushRes.error || 'Failed pushing workspace snapshot');
+      }
+      return pushRes;
+    },
+    []
   );
 
   // Unified Obsidian Dark Toast System for Network & Sync Status
@@ -770,7 +918,10 @@ export const App: React.FC = () => {
       return prev;
     });
 
-    // 5. Celebration Toast
+    // 5. Keep Google Drive catalog aligned with updated play count
+    scheduleDriveCatalogSave(1200);
+
+    // 6. Celebration Toast
     const theme = getPlayCountTheme(newCount);
     toastService.progress(
       'Play Count Verified (+1)',
@@ -796,34 +947,35 @@ export const App: React.FC = () => {
       return;
     }
 
+    const todayStr = nowIso.split('T')[0];
+    let updatedDailyStat: DailyStudyStats = {
+      study_date: todayStr,
+      total_listening_seconds: 0,
+      completed_plays: addedPlays,
+      assessments_taken: 0,
+      successful_recalls: 0,
+    };
+
     if (addedPlays > 0) {
-      const todayStr = nowIso.split('T')[0];
       setDailyStats((prev) => {
         const idx = prev.findIndex((s) => s.study_date === todayStr);
         if (idx >= 0) {
           const updated = [...prev];
-          updated[idx] = {
+          updatedDailyStat = {
             ...updated[idx],
             completed_plays: updated[idx].completed_plays + addedPlays,
           };
+          updated[idx] = updatedDailyStat;
           return updated;
         }
-        return [
-          ...prev,
-          {
-            study_date: todayStr,
-            total_listening_seconds: 0,
-            completed_plays: addedPlays,
-            assessments_taken: 0,
-            successful_recalls: 0,
-          },
-        ];
+        return [updatedDailyStat, ...prev];
       });
     }
 
     let updatedAudioSnapshot: AudioItem = {
       ...audio,
       play_count: newCount,
+      last_played_at: nowIso,
       last_listened_at: nowIso,
     };
 
@@ -833,6 +985,7 @@ export const App: React.FC = () => {
         updatedAudioSnapshot = {
           ...item,
           play_count: newCount,
+          last_played_at: nowIso,
           last_listened_at: nowIso,
         };
         return updatedAudioSnapshot;
@@ -848,6 +1001,7 @@ export const App: React.FC = () => {
           currentAudio: {
             ...prev.currentAudio,
             play_count: newCount,
+            last_played_at: nowIso,
             last_listened_at: nowIso,
           },
         };
@@ -859,9 +1013,13 @@ export const App: React.FC = () => {
       enqueueAndSync({
         type: 'SYNC_CATALOG',
         entityKey: updatedAudioSnapshot.google_drive_file_id || audio.id,
-        payload: updatedAudioSnapshot,
+        payload: {
+          ...updatedAudioSnapshot,
+          dailyStat: addedPlays > 0 ? updatedDailyStat : undefined,
+        },
         immediate: true,
       });
+      scheduleDriveCatalogSave(600);
     }
 
     toastService.progress(
@@ -1332,6 +1490,7 @@ export const App: React.FC = () => {
         });
       }
       persistAudioItems(updated);
+      scheduleDriveCatalogSave(1200);
       return updated;
     });
     setPlaybackState(prev =>
@@ -1370,6 +1529,7 @@ export const App: React.FC = () => {
         });
       }
       persistAudioItems(updated);
+      scheduleDriveCatalogSave(1200);
       return updated;
     });
     setPlaybackState(prev =>
@@ -1485,6 +1645,7 @@ export const App: React.FC = () => {
             is_favorite: isFav,
           },
         });
+        scheduleDriveCatalogSave(1200);
       }
       return updated;
     });
@@ -1675,19 +1836,37 @@ export const App: React.FC = () => {
       }
     });
 
-    const syncBootSupabase = async () => {
-      await flushOutboxToSupabase().catch(() => {});
-      await applyWorkspaceHydration().catch(() => {});
+    const syncBootSupabase = async (options?: { forceFull?: boolean }) => {
+      const flushRes = await flushOutboxToSupabase().catch(() => ({
+        flushed: 0,
+        failed: 1,
+        remaining: 0,
+      }));
+      const hydrateRes = await applyWorkspaceHydration({ forceFull: options?.forceFull }).catch(() => ({
+        ok: false,
+        hasChanges: false,
+      }));
+      // Reconcile any local/Drive items missing or newer than Supabase after initial pull
+      if (hydrateRes.ok && flushRes.failed === 0 && audioItemsRef.current.length > 0) {
+        await pushCatalogSnapshotToSupabase(
+          subjectsRef.current,
+          audioItemsRef.current,
+          dailyStatsRef.current
+        ).catch(() => {});
+      }
     };
 
     let authSubscription: { unsubscribe: () => void } | null = null;
     if (isSupabaseConfigured && supabase?.auth?.onAuthStateChange) {
       const { data } = supabase.auth.onAuthStateChange(async (event, session) => {
         if (!session?.user) return;
+        let newlyConnectedDrive = false;
         if (session.provider_token) {
+          const wasConnected = googleDriveService.isConnected();
           await googleDriveService.connectWithToken(session.provider_token, 3500).catch(() => {});
           setIsDriveConnected(true);
           purgeLegacyGuestKeys();
+          newlyConnectedDrive = !wasConnected;
         }
         if (session.provider_refresh_token) {
           storeDriveRefreshTokenInVault({
@@ -1695,8 +1874,10 @@ export const App: React.FC = () => {
             googleEmail: session.user.email,
           }).catch(() => {});
         }
-        if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'INITIAL_SESSION') {
-          syncBootSupabase();
+        if (newlyConnectedDrive) {
+          handleSyncDrive({ silent: true, forceSync: true }).catch(() => {});
+        } else if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'INITIAL_SESSION') {
+          syncBootSupabase({ forceFull: event === 'SIGNED_IN' });
         }
       });
       authSubscription = data?.subscription || null;
@@ -1749,7 +1930,7 @@ export const App: React.FC = () => {
     options?: { syncToDrive?: boolean },
     onProgress?: (progress: UploadProgressState) => void
   ): Promise<AudioItem> => {
-    const newId = `aud-${Date.now()}`;
+    const newId = generateEntityUuid();
     const totalBytes = fileBlob ? fileBlob.size : (partialItem.file_size_bytes || 2000000);
     const isImported = partialItem.source_type === 'imported';
     const newItem: AudioItem = {
@@ -1925,16 +2106,32 @@ export const App: React.FC = () => {
       setIsDriveConnected(true);
       purgeLegacyGuestKeys();
 
-      // Fetch cloud catalog and recordings for this specific connected account
+      // Reconcile Drive + Supabase monotonically on connection
       const driveData = await googleDriveService.fetchDriveData();
       if (driveData) {
-        const nextAudios = (driveData.audioItems || []).map(item => playCountService.mergeAudioItem(item));
-        const nextSubs = driveData.subjects && driveData.subjects.length > 0 ? driveData.subjects : DEFAULT_SUBJECTS;
-        setAudioItems(nextAudios);
+        const nextSubs = mergeSubjectsList(
+          subjectsRef.current,
+          driveData.subjects && driveData.subjects.length > 0 ? driveData.subjects : DEFAULT_SUBJECTS
+        );
+        const mergedAudios = mergeAudioItemLists(
+          audioItemsRef.current,
+          driveData.audioItems || [],
+          { isTombstoned: (item) => googleDriveService.isTombstoned(item) }
+        );
         setSubjects(nextSubs);
+        setAudioItems(mergedAudios);
         persistSubjects(nextSubs);
-        persistAudioItems(nextAudios);
+        persistAudioItems(mergedAudios);
       }
+
+      // Unified cross-session Supabase pull + push immediately upon connecting Drive
+      await flushOutboxToSupabase().catch(() => {});
+      await applyWorkspaceHydration({ forceFull: true }).catch(() => {});
+      await pushCatalogSnapshotToSupabase(
+        subjectsRef.current,
+        audioItemsRef.current,
+        dailyStatsRef.current
+      ).catch(() => {});
 
       const info = await bridge.getStorageInfoAsync();
       setStorageInfo(info);
@@ -1956,13 +2153,28 @@ export const App: React.FC = () => {
 
       const driveData = await googleDriveService.fetchDriveData();
       if (driveData) {
-        const nextAudios = (driveData.audioItems || []).map(item => playCountService.mergeAudioItem(item));
-        const nextSubs = driveData.subjects && driveData.subjects.length > 0 ? driveData.subjects : DEFAULT_SUBJECTS;
-        setAudioItems(nextAudios);
+        const nextSubs = mergeSubjectsList(
+          subjectsRef.current,
+          driveData.subjects && driveData.subjects.length > 0 ? driveData.subjects : DEFAULT_SUBJECTS
+        );
+        const mergedAudios = mergeAudioItemLists(
+          audioItemsRef.current,
+          driveData.audioItems || [],
+          { isTombstoned: (item) => googleDriveService.isTombstoned(item) }
+        );
         setSubjects(nextSubs);
+        setAudioItems(mergedAudios);
         persistSubjects(nextSubs);
-        persistAudioItems(nextAudios);
+        persistAudioItems(mergedAudios);
       }
+
+      await flushOutboxToSupabase().catch(() => {});
+      await applyWorkspaceHydration({ forceFull: true }).catch(() => {});
+      await pushCatalogSnapshotToSupabase(
+        subjectsRef.current,
+        audioItemsRef.current,
+        dailyStatsRef.current
+      ).catch(() => {});
 
       const info = await bridge.getStorageInfoAsync();
       setStorageInfo(info);
@@ -1974,7 +2186,7 @@ export const App: React.FC = () => {
     }
   };
 
-  // Re-sync cloud data across Google Drive + Supabase (single-flight & delta-first for 5k-user free tier)
+  // Unified cross-device sync across Google Drive + Supabase (delta on cyclic ticks, full reconciliation on user sync)
   const handleSyncDrive = async (options?: {
     silent?: boolean;
     forceSync?: boolean;
@@ -2036,108 +2248,98 @@ export const App: React.FC = () => {
         setSyncState('syncing');
 
         // 1. Flush any offline / pending mutations in syncOutbox -> Supabase first
-        await flushOutboxToSupabase().catch(() => {});
-
-        // 2. Pull incremental Supabase workspace changes (~85B no-op if unchanged)
-        const supaPullPromise = applyWorkspaceHydration().catch(() => ({
-          hasChanges: false,
+        const flushRes = await flushOutboxToSupabase().catch((e: any) => ({
+          flushed: 0,
+          failed: 1,
+          remaining: 1,
           authRequired: false,
+          error: e?.message || 'Outbox sync error',
         }));
 
-        // 3. Fetch Google Drive catalog & audio files in parallel
-        const drivePromise = googleDriveService.fetchDriveData(subjectsRef.current);
+        // 2. Pull Supabase workspace (full reconciliation on explicit user Sync or initial connect, ~85B delta otherwise)
+        const shouldForceFullPull = Boolean(options?.forceSync || !options?.isCyclic);
+        const supaResult = await applyWorkspaceHydration({ forceFull: shouldForceFullPull }).catch((e: any) => ({
+          ok: false,
+          hasChanges: false,
+          authRequired: false,
+          error: e?.message || 'Supabase pull failed',
+        }));
 
-        const [supaResult, driveData] = await Promise.all([supaPullPromise, drivePromise]);
+        // 3. Fetch Google Drive catalog & audio files
+        const driveData = await googleDriveService.fetchDriveData(subjectsRef.current);
+
+        let mergedSubsSnapshot = subjectsRef.current;
+        let mergedAudiosSnapshot = audioItemsRef.current;
+        let driveCatalogStale = false;
 
         if (driveData) {
           if (driveData.subjects && driveData.subjects.length > 0) {
-            setSubjects(prev => {
-              const nextSubs = mergeSubjectsList(prev, driveData.subjects!);
-              persistSubjects(nextSubs);
-              return nextSubs;
-            });
+            mergedSubsSnapshot = mergeSubjectsList(subjectsRef.current, driveData.subjects);
+            setSubjects(mergedSubsSnapshot);
+            persistSubjects(mergedSubsSnapshot);
           }
 
-          let catalogChanged = false;
-          setAudioItems(prev => {
-            // Merge Drive items monotonically on top of current state (which already includes Supabase hydration)
-            const merged = mergeAudioItemLists(prev, driveData.audioItems || [], {
-              isTombstoned: (item) => googleDriveService.isTombstoned(item),
-            });
-            playCountService.hydrateServerCounts(merged);
-            persistAudioItems(merged);
+          mergedAudiosSnapshot = mergeAudioItemLists(
+            audioItemsRef.current,
+            driveData.audioItems || [],
+            { isTombstoned: (item) => googleDriveService.isTombstoned(item) }
+          );
+          playCountService.hydrateServerCounts(mergedAudiosSnapshot);
+          setAudioItems(mergedAudiosSnapshot);
+          persistAudioItems(mergedAudiosSnapshot);
 
-            // Detect if Drive catalog had stale play_counts compared to Supabase/local
-            const driveByKey = new Map<string, number>();
-            for (const d of driveData.audioItems || []) {
-              const k = d.google_drive_file_id || d.id;
-              driveByKey.set(k, Number(d.play_count || 0));
-            }
-            catalogChanged = merged.some(m => {
-              const k = m.google_drive_file_id || m.id;
-              return driveByKey.has(k) && (m.play_count || 0) > (driveByKey.get(k) || 0);
-            });
-
-            return merged;
-          });
-
-          // Persist updated Drive catalog only when Drive counts were behind Supabase/local
-          if (catalogChanged && (driveData.audioItems || []).length > 0) {
-            setTimeout(() => {
-              googleDriveService
-                .saveCatalog({ subjects: subjectsRef.current, audioItems: audioItemsRef.current })
-                .catch(() => {});
-            }, 300);
+          // Update Drive smriti_catalog.json if Drive lagged behind Supabase/local in play_count, favorites, or bookmarks
+          const driveByKey = new Map<string, AudioItem>();
+          for (const d of driveData.audioItems || []) {
+            driveByKey.set(d.google_drive_file_id || d.id, d);
           }
+          driveCatalogStale =
+            mergedAudiosSnapshot.length !== (driveData.audioItems || []).length ||
+            mergedAudiosSnapshot.some((m) => {
+              const d = driveByKey.get(m.google_drive_file_id || m.id);
+              if (!d) return true;
+              return (
+                (m.play_count || 0) > (d.play_count || 0) ||
+                Boolean(m.is_favorite) !== Boolean(d.is_favorite) ||
+                (m.bookmarks?.length || 0) > (d.bookmarks?.length || 0)
+              );
+            });
 
-          // Register any Drive-discovered tracks in Supabase in 1 batched upsert when Supabase session exists
-          if (!supaResult.authRequired && isSupabaseConfigured && (driveData.audioItems || []).length > 0) {
-            const supaStatus = await getSupabaseSyncStatus();
-            if (supaStatus === 'active') {
-              const driveSyncPayload = (driveData.audioItems || []).map(a => ({
-                id: a.id,
-                title: a.title,
-                subject_name: a.subject_name,
-                duration_seconds: a.duration_seconds,
-                source_type: a.source_type,
-                file_format: a.file_format,
-                google_drive_file_id: a.google_drive_file_id,
-                file_size_bytes: a.file_size_bytes,
-                audio_enhancement_applied: a.audio_enhancement_applied,
-                is_favorite: a.is_favorite,
-                bookmarks: a.bookmarks,
-                play_count: Math.max(
-                  Number(a.play_count || 0),
-                  playCountService.getPlayCount(a.id, a.google_drive_file_id)
-                ),
-                last_listened_at: a.last_listened_at,
-                created_at: a.created_at,
-              }));
-              await pushWorkspaceDeltaToSupabase({
-                subjects: (driveData.subjects || []).map(s => ({
-                  id: s.id,
-                  name: s.name,
-                  icon_name: s.icon_name,
-                  color_hex: s.color_hex,
-                  description: s.description,
-                  sort_order: s.sort_order,
-                })),
-                audioUpserts: driveSyncPayload,
-              }).catch(() => {});
-            }
+          if (driveCatalogStale && mergedAudiosSnapshot.length > 0) {
+            await googleDriveService
+              .saveCatalog({ subjects: mergedSubsSnapshot, audioItems: mergedAudiosSnapshot })
+              .catch(() => {});
           }
         }
 
-        // Run one lightweight check after initial batch sync so any server-merged updates propagate cleanly
-        if (!supaResult.authRequired) {
-          await applyWorkspaceHydration().catch(() => {});
+        // 4. Push complete unified snapshot of audio items, subjects, play counts & stats to Supabase
+        const supaStatus = isSupabaseConfigured ? await getSupabaseSyncStatus() : 'unconfigured';
+        let supaPushOk = supaStatus !== 'active';
+        if (supaStatus === 'active') {
+          const pushRes = await pushCatalogSnapshotToSupabase(
+            mergedSubsSnapshot,
+            mergedAudiosSnapshot,
+            dailyStatsRef.current
+          );
+          supaPushOk = Boolean(pushRes.ok);
+          if (supaPushOk) {
+            await applyWorkspaceHydration({ forceFull: false }).catch(() => {});
+          }
         }
 
-        setSyncState('idle');
+        const supaFullySynced =
+          supaStatus !== 'active' || (flushRes.failed === 0 && supaResult.ok && supaPushOk);
+
+        if (!supaFullySynced) {
+          setSyncState('error');
+        } else {
+          setSyncState('idle');
+          setLastCloudSyncError(null);
+          setLastCloudSyncAt(new Date().toISOString());
+        }
         lastAutoSyncAtRef.current = Date.now();
 
         if (!options?.silent) {
-          const supaStatus = isSupabaseConfigured ? await getSupabaseSyncStatus() : 'unconfigured';
           if (supaStatus === 'auth_required') {
             showSyncToast({
               type: 'synced',
@@ -2148,6 +2350,17 @@ export const App: React.FC = () => {
                 signInWithGooglePKCE().catch(() => {});
               },
               durationMs: 6500
+            });
+          } else if (supaStatus === 'active' && !supaFullySynced) {
+            showSyncToast({
+              type: 'offline',
+              title: 'Partial Sync · Cloud Retry Queued',
+              message:
+                lastCloudSyncError ||
+                supaResult.error ||
+                flushRes.error ||
+                'Google Drive synced, but Supabase cloud sync failed and will retry automatically.',
+              durationMs: 5500
             });
           } else {
             showSyncToast({
@@ -3109,7 +3322,12 @@ export const App: React.FC = () => {
         window.history.pushState(null, '', window.location.pathname);
       }
     };
-    window.history.pushState(null, '', window.location.pathname);
+    const isOAuthCallback =
+      window.location.search.includes('code=') ||
+      window.location.hash.includes('access_token=');
+    if (!isOAuthCallback) {
+      window.history.pushState(null, '', window.location.pathname);
+    }
     window.addEventListener('popstate', handlePopState);
 
     return () => {
@@ -3297,6 +3515,11 @@ export const App: React.FC = () => {
                 dailyStats={dailyStats}
                 isDriveConnected={isDriveConnected}
                 isSyncingDrive={isSyncingDrive}
+                syncTelemetry={{
+                  pendingCount: pendingOutboxCount,
+                  lastSyncedAt: lastCloudSyncAt,
+                  lastError: lastCloudSyncError,
+                }}
                 focusSection={profileFocusState.section}
                 focusTriggerKey={profileFocusState.key}
                 onUpdateSettings={handleUpdateSettings}

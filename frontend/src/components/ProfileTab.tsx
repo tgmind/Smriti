@@ -42,6 +42,11 @@ interface ProfileTabProps {
   dailyStats: DailyStudyStats[];
   isDriveConnected: boolean;
   isSyncingDrive?: boolean;
+  syncTelemetry?: {
+    pendingCount: number;
+    lastSyncedAt: string | null;
+    lastError: string | null;
+  };
   focusSection?: 'data-meter' | null;
   focusTriggerKey?: number;
   onUpdateSettings: (settings: Partial<UserSettings>) => void;
@@ -60,6 +65,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
   dailyStats,
   isDriveConnected,
   isSyncingDrive = false,
+  syncTelemetry,
   focusSection = null,
   focusTriggerKey = 0,
   onUpdateSettings,
@@ -275,10 +281,28 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
           {isDriveConnected && cloudSyncStatus !== 'unconfigured' && (
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
               {cloudSyncStatus === 'active' ? (
-                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[var(--smriti-emerald)]">
-                  <span className="size-1.5 rounded-full bg-[var(--smriti-emerald)]" />
-                  Cross-session Cloud Sync active
-                </span>
+                syncTelemetry?.lastError ? (
+                  <button
+                    type="button"
+                    onClick={() => onSyncDrive?.()}
+                    className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-600 dark:text-amber-400 hover:underline cursor-pointer"
+                    title={syncTelemetry.lastError}
+                  >
+                    <span className="size-1.5 rounded-full bg-amber-500" />
+                    Cloud sync pending • Tap Sync to retry
+                  </button>
+                ) : (syncTelemetry?.pendingCount || 0) > 0 ? (
+                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-600 dark:text-amber-400">
+                    <span className="size-1.5 rounded-full bg-amber-500 animate-pulse" />
+                    Syncing {syncTelemetry?.pendingCount} pending{' '}
+                    {syncTelemetry?.pendingCount === 1 ? 'change' : 'changes'}…
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[var(--smriti-emerald)]">
+                    <span className="size-1.5 rounded-full bg-[var(--smriti-emerald)]" />
+                    Cross-session Cloud Sync active
+                  </span>
+                )
               ) : (
                 <button
                   type="button"

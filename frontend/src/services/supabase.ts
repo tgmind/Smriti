@@ -239,6 +239,7 @@ export interface WorkspaceDeltaPushPayload {
   deletedSubjectIds?: string[];
   revisions?: Array<Partial<RevisionItem> & { id: string }>;
   settings?: UserSettings | null;
+  dailyStats?: DailyStudyStats[];
 }
 
 const SYNC_CURSOR_PREFIX = 'smriti_supabase_sync_cursor_';
@@ -333,7 +334,7 @@ function isRpcMissingError(error: any): boolean {
     code === '42883' ||
     code === 'PGRST202' ||
     msg.includes('could not find the function') ||
-    msg.includes('does not exist')
+    (msg.includes('function ') && msg.includes('does not exist'))
   );
 }
 
@@ -376,16 +377,18 @@ export async function bootstrapWorkspaceFromSupabase(): Promise<BootstrappedWork
 export async function pullWorkspaceDeltaFromSupabase(options?: {
   forceFull?: boolean;
 }): Promise<{
+  ok: boolean;
   hasChanges: boolean;
   serverTime?: string;
   workspace: BootstrappedWorkspace | null;
   authRequired?: boolean;
+  error?: string;
 }> {
   if (!supabase?.rpc || !supabase?.auth?.getSession) {
-    return { hasChanges: false, workspace: null };
+    return { ok: false, hasChanges: false, workspace: null, error: 'Supabase not configured' };
   }
   if (inFlightDeltaPull && !options?.forceFull) {
-    return inFlightDeltaPull;
+    return inFlightDeltaPull as any;
   }
 
   const run = async () => {
@@ -393,12 +396,18 @@ export async function pullWorkspaceDeltaFromSupabase(options?: {
       const { data: sessionData } = await supabase.auth.getSession();
       const userId = sessionData?.session?.user?.id;
       if (!userId) {
-        return { hasChanges: false, workspace: null, authRequired: true };
+        return { ok: false, hasChanges: false, workspace: null, authRequired: true };
       }
 
       if (deltaRpcUnavailable) {
         const full = await bootstrapWorkspaceFromSupabase();
-        return { hasChanges: Boolean(full), serverTime: full?.serverTime, workspace: full };
+        return {
+          ok: Boolean(full),
+          hasChanges: Boolean(full),
+          serverTime: full?.serverTime,
+          workspace: full,
+          error: full ? undefined : 'Failed bootstrapping Supabase workspace',
+        };
       }
 
       const since = options?.forceFull ? null : loadSupabaseSyncCursor(userId);
@@ -410,13 +419,19 @@ export async function pullWorkspaceDeltaFromSupabase(options?: {
         if (isRpcMissingError(error)) {
           deltaRpcUnavailable = true;
           const full = await bootstrapWorkspaceFromSupabase();
-          return { hasChanges: Boolean(full), serverTime: full?.serverTime, workspace: full };
+          return {
+            ok: Boolean(full),
+            hasChanges: Boolean(full),
+            serverTime: full?.serverTime,
+            workspace: full,
+            error: full ? undefined : 'Failed bootstrapping Supabase workspace',
+          };
         }
-        return { hasChanges: false, workspace: null };
+        return { ok: false, hasChanges: false, workspace: null, error: error.message };
       }
 
       if (!data) {
-        return { hasChanges: false, workspace: null };
+        return { ok: false, hasChanges: false, workspace: null, error: 'Empty workspace pull response' };
       }
 
       const serverTime = typeof data.server_time === 'string' ? data.server_time : undefined;
@@ -425,14 +440,14 @@ export async function pullWorkspaceDeltaFromSupabase(options?: {
       }
 
       if (data.has_changes === false) {
-        return { hasChanges: false, serverTime, workspace: null };
+        return { ok: true, hasChanges: false, serverTime, workspace: null };
       }
 
       const workspace = normalizeBootstrappedPayload(data);
-      return { hasChanges: true, serverTime, workspace };
-    } catch (err) {
+      return { ok: true, hasChanges: true, serverTime, workspace };
+    } catch (err: any) {
       console.warn('[Supabase] Incremental workspace pull notice:', err);
-      return { hasChanges: false, workspace: null };
+      return { ok: false, hasChanges: false, workspace: null, error: err?.message || 'Workspace pull failed' };
     } finally {
       inFlightDeltaPull = null;
     }
@@ -440,20 +455,20 @@ export async function pullWorkspaceDeltaFromSupabase(options?: {
 
   if (!options?.forceFull) {
     inFlightDeltaPull = run();
-    return inFlightDeltaPull;
+    return inFlightDeltaPull as any;
   }
   return run();
 }
 
 /**
  * Single-roundtrip batched workspace mutation push (upserts subjects, audio metadata/favorites/bookmarks,
- * tombstones deleted IDs, reviews, and user settings atomically).
+ * tombstones deleted IDs, reviews, user settings, and daily study statistics atomically).
  */
 export async function pushWorkspaceDeltaToSupabase(
   delta: WorkspaceDeltaPushPayload
-): Promise<{ ok: boolean; serverTime?: string; skippedAuth?: boolean }> {
+): Promise<{ ok: boolean; serverTime?: string; skippedAuth?: boolean; error?: string }> {
   if (!supabase?.auth?.getSession) {
-    return { ok: false };
+    return { ok: false, error: 'Supabase client unavailable' };
   }
 
   try {
@@ -476,6 +491,7 @@ export async function pushWorkspaceDeltaToSupabase(
         p_deleted_subject_ids: uuidDeletedSubjectIds,
         p_revisions: delta.revisions || [],
         p_settings: delta.settings || null,
+        p_daily_stats: delta.dailyStats || [],
       });
 
       if (!error) {
@@ -485,12 +501,12 @@ export async function pushWorkspaceDeltaToSupabase(
 
       if (!isRpcMissingError(error)) {
         console.warn('[Supabase] rpc_sync_workspace_delta error:', error.message);
-        return { ok: false };
+        return { ok: false, error: error.message };
       }
       deltaRpcUnavailable = true;
     }
 
-    // Legacy fallback before migration 20261206000001 is applied
+    // Legacy fallback before migration rollout
     if (delta.settings) {
       await saveUserSettingsToSupabase(delta.settings);
     }
@@ -502,9 +518,9 @@ export async function pushWorkspaceDeltaToSupabase(
       }
     }
     return { ok: true };
-  } catch (err) {
+  } catch (err: any) {
     console.warn('[Supabase] pushWorkspaceDeltaToSupabase exception:', err);
-    return { ok: false };
+    return { ok: false, error: err?.message || 'Workspace delta push failed' };
   }
 }
 

@@ -34,6 +34,7 @@ jobs:
           VITE_SUPABASE_URL: https://wppnfezoqpcgmowdkofp.supabase.co
           VITE_SUPABASE_ANON_KEY: sb_publishable_Jv7t8irT0s7wTNheRXMUpQ_SrNOB-0n
           VITE_GOOGLE_CLIENT_ID: 964954219665-jf8pdaq8n3aejm2hf45p68nmcmc710mb.apps.googleusercontent.com
+          VITE_ENABLE_SUPABASE_GOOGLE_PKCE: 'true'
 
       - name: Build Production Frontend
         run: cd frontend && npm run build
@@ -41,6 +42,7 @@ jobs:
           VITE_SUPABASE_URL: https://wppnfezoqpcgmowdkofp.supabase.co
           VITE_SUPABASE_ANON_KEY: sb_publishable_Jv7t8irT0s7wTNheRXMUpQ_SrNOB-0n
           VITE_GOOGLE_CLIENT_ID: 964954219665-jf8pdaq8n3aejm2hf45p68nmcmc710mb.apps.googleusercontent.com
+          VITE_ENABLE_SUPABASE_GOOGLE_PKCE: 'true'
 
       - name: Deploy to Cloudflare Pages
         if: ${{ env.CLOUDFLARE_API_TOKEN != '' && github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') }}

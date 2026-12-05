@@ -117,12 +117,13 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         }
       }
 
-      // 2. If Supabase Google PKCE flow is explicitly enabled on Web/PWA, start full refresh-token OAuth
+      // 2. On Web/PWA with Supabase configured, use unified Supabase + Google Drive PKCE OAuth by default
+      // (can still be opted out explicitly with VITE_ENABLE_SUPABASE_GOOGLE_PKCE=false)
       if (
         !googleDriveService.isConnected() &&
         !nativeBridge &&
         isSupabaseConfigured &&
-        import.meta.env.VITE_ENABLE_SUPABASE_GOOGLE_PKCE === 'true'
+        import.meta.env.VITE_ENABLE_SUPABASE_GOOGLE_PKCE !== 'false'
       ) {
         await signInWithGooglePKCE();
         return; // Redirecting to Google OAuth consent screen
