@@ -50,7 +50,7 @@ export const Navigation: React.FC<NavigationProps> = ({
             : 'h-[calc(7.25rem+env(safe-area-inset-bottom,0px))]'
         }`}
       />
-      <nav className="fixed bottom-3 sm:bottom-4 left-0 right-0 z-40 px-3.5 pointer-events-none safe-bottom flex flex-col items-center">
+      <nav className="fixed bottom-3.5 sm:bottom-5 left-0 right-0 z-40 px-3.5 pointer-events-none safe-bottom flex flex-col items-center">
       <div
         className={`w-full pointer-events-auto smriti-dock transition-all duration-300 overflow-hidden flex flex-col ${
           hasPlayer
@@ -66,7 +66,7 @@ export const Navigation: React.FC<NavigationProps> = ({
         )}
 
         {/* Solid Matte Navigation Tier */}
-        <div className="w-full p-1.5 px-3 flex items-center justify-between bg-[var(--smriti-surface)]">
+        <div className="w-full p-1.5 px-3 flex items-center justify-between bg-transparent">
           {/* Left Tabs */}
           <div className="flex items-center gap-1">
             {navLeft.map((tab) => {
