@@ -166,5 +166,18 @@ describe('Smriti Library UI, Drive Actions & Navigation', () => {
 
     expect(html).toContain('title="Library (Home)"');
     expect(html).toContain('aria-label="Home"');
+    expect(html).toContain('data-testid="nav-bottom-fade"');
+    expect(html).toContain('smriti-bottom-fade');
+    expect(html).toContain('pointer-events-none');
+    expect(html).toContain('7.25rem');
+
+    const htmlWithPlayer = renderToString(
+      <Navigation
+        currentTab="library"
+        onSelectTab={vi.fn()}
+        attachedPlayer={<div>Mini Player</div>}
+      />
+    );
+    expect(htmlWithPlayer).toContain('11.75rem');
   });
 });

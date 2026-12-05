@@ -39,7 +39,18 @@ export const Navigation: React.FC<NavigationProps> = ({
   const hasPlayer = Boolean(attachedPlayer);
 
   return (
-    <nav className="fixed bottom-3 sm:bottom-4 left-0 right-0 z-40 px-3.5 pointer-events-none safe-bottom flex flex-col items-center">
+    <>
+      {/* Seamless eased canvas fade behind the floating dock so scrolling text dissolves cleanly */}
+      <div
+        aria-hidden="true"
+        data-testid="nav-bottom-fade"
+        className={`fixed inset-x-0 bottom-0 z-30 pointer-events-none smriti-bottom-fade transition-[height] duration-300 ${
+          hasPlayer
+            ? 'h-[calc(11.75rem+env(safe-area-inset-bottom,0px))]'
+            : 'h-[calc(7.25rem+env(safe-area-inset-bottom,0px))]'
+        }`}
+      />
+      <nav className="fixed bottom-3 sm:bottom-4 left-0 right-0 z-40 px-3.5 pointer-events-none safe-bottom flex flex-col items-center">
       <div
         className={`w-full pointer-events-auto smriti-dock transition-all duration-300 overflow-hidden flex flex-col ${
           hasPlayer
@@ -138,5 +149,6 @@ export const Navigation: React.FC<NavigationProps> = ({
         </div>
       </div>
     </nav>
+    </>
   );
 };
