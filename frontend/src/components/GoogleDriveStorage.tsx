@@ -406,15 +406,15 @@ export const GoogleDriveStorage: React.FC<GoogleDriveStorageProps> = ({
           </div>
         </div>
 
-        {/* Precision Chart Container */}
-        <div className="bg-[var(--smriti-surface-subtle)] rounded-2xl p-3 border border-[var(--smriti-border)]">
+        {/* Precision Chart Container (Zero Clipping) */}
+        <div className="bg-[var(--smriti-surface-subtle)] rounded-2xl p-3.5 border border-[var(--smriti-border)] space-y-3">
           {chartView === 'donut' ? (
-            <div className="flex items-center gap-3.5">
+            <div className="flex flex-col items-center justify-center">
               {/* Crisp Clockwise Donut */}
-              <div className="relative size-[116px] shrink-0 flex items-center justify-center">
+              <div className="relative size-[128px] shrink-0 flex items-center justify-center">
                 <ChartContainer
                   config={chartConfig}
-                  className="size-[116px] aspect-square"
+                  className="size-[128px] aspect-square"
                 >
                   <PieChart>
                     <ChartTooltip
@@ -437,8 +437,8 @@ export const GoogleDriveStorage: React.FC<GoogleDriveStorageProps> = ({
                       nameKey="name"
                       startAngle={90}
                       endAngle={-270}
-                      innerRadius={37}
-                      outerRadius={52}
+                      innerRadius={41}
+                      outerRadius={58}
                       paddingAngle={pieData.length > 1 ? 1.5 : 0}
                       minAngle={3}
                       cornerRadius={3}
@@ -454,36 +454,13 @@ export const GoogleDriveStorage: React.FC<GoogleDriveStorageProps> = ({
 
                 {/* Center Donut Label */}
                 <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                  <span className="text-sm font-black font-mono text-[var(--smriti-ink)] tabular-nums leading-none">
+                  <span className="text-base font-black font-mono text-[var(--smriti-ink)] tabular-nums leading-none">
                     {freePercent}%
                   </span>
-                  <span className="text-[8.5px] font-mono text-[var(--smriti-ink-muted)] font-bold uppercase tracking-wider mt-1">
+                  <span className="text-[9px] font-mono text-[var(--smriti-ink-muted)] font-bold uppercase tracking-wider mt-1">
                     Free
                   </span>
                 </div>
-              </div>
-
-              {/* Precision Right-Side Legend */}
-              <div className="flex-1 min-w-0 space-y-2">
-                {legendItems.map((item) => (
-                  <div key={item.key} className="flex items-center justify-between gap-2 text-[11px]">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <span
-                        className="size-2 rounded-full shrink-0"
-                        style={{ backgroundColor: item.fill }}
-                      />
-                      <span className="font-semibold text-[var(--smriti-ink)] truncate">
-                        {item.name}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0 font-mono tabular-nums">
-                      <span className="font-bold text-[var(--smriti-ink)]">{item.display}</span>
-                      <span className="text-[10px] text-[var(--smriti-ink-muted)] w-10 text-right">
-                        {item.pct}
-                      </span>
-                    </div>
-                  </div>
-                ))}
               </div>
             </div>
           ) : (
@@ -495,16 +472,16 @@ export const GoogleDriveStorage: React.FC<GoogleDriveStorageProps> = ({
                 <BarChart
                   data={barData}
                   layout="vertical"
-                  margin={{ top: 2, right: 10, left: 0, bottom: 2 }}
+                  margin={{ top: 4, right: 12, left: 4, bottom: 4 }}
                 >
                   <XAxis type="number" domain={[0, 100]} hide />
                   <YAxis
                     type="category"
                     dataKey="category"
-                    width={48}
+                    width={54}
                     axisLine={false}
                     tickLine={false}
-                    tick={{ fontSize: 10.5, fontWeight: 600, fill: 'var(--smriti-ink-muted)' }}
+                    tick={{ fontSize: 11, fontWeight: 600, fill: 'var(--smriti-ink-muted)' }}
                   />
                   <ChartTooltip
                     content={
@@ -537,6 +514,27 @@ export const GoogleDriveStorage: React.FC<GoogleDriveStorageProps> = ({
               </ChartContainer>
             </div>
           )}
+
+          {/* Spacious 2x2 Precision Legend Grid (Zero Truncation) */}
+          <div className="grid grid-cols-2 gap-x-4 gap-y-2.5 pt-2.5 border-t border-[var(--smriti-border)]/70">
+            {legendItems.map((item) => (
+              <div key={item.key} className="min-w-0 space-y-0.5">
+                <div className="flex items-center gap-1.5">
+                  <span
+                    className="size-2 rounded-full shrink-0"
+                    style={{ backgroundColor: item.fill }}
+                  />
+                  <span className="text-[11px] font-semibold text-[var(--smriti-ink)] leading-tight">
+                    {item.name}
+                  </span>
+                </div>
+                <div className="pl-3.5 text-[10.5px] font-mono tabular-nums text-[var(--smriti-ink-muted)] leading-tight">
+                  <span className="font-bold text-[var(--smriti-ink)]">{item.display}</span>
+                  <span>{` · ${item.pct}`}</span>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       </div>
 

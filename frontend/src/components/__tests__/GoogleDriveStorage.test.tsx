@@ -41,6 +41,7 @@ describe('GoogleDriveStorage UI component', () => {
     expect(html).toContain('Smriti Notes');
     expect(html).toContain('&lt;0.1%');
     expect(html).toContain('Docs, PDFs &amp; other Drive files');
+    expect(html).not.toContain('truncate');
   });
 
   it('renders minimalistic and beautiful empty state when drive is not connected, without fake account or placeholders', () => {

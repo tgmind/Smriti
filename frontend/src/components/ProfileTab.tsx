@@ -489,38 +489,36 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
             </div>
           </div>
 
-          {/* Study Focus Pass */}
-          <div className="p-4 flex items-center justify-between gap-3">
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <h4 className="text-[13px] font-bold text-[var(--smriti-ink)]">Study Focus Pass</h4>
-                <span className="text-[9.5px] font-mono font-bold px-1.5 py-0.5 rounded-md bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)] text-[var(--smriti-ink-muted)]">
-                  {adService.isAdFreeFocusPassActive()
-                    ? 'AD-FREE ACTIVE'
-                    : adService.isWebAdSenseConfigured('player_cover') || bridge.isNativeAdsConfigured()
-                    ? 'PASS READY'
-                    : '24H FOCUS MODE'}
-                </span>
+          {/* Study Focus Pass (Shown only when Native Rewarded Ads are configured or Pass is active) */}
+          {((bridge.isNativeApp() && bridge.isNativeAdsConfigured()) || adService.isAdFreeFocusPassActive()) && (
+            <div className="p-4 flex items-center justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <h4 className="text-[13px] font-bold text-[var(--smriti-ink)]">Study Focus Pass</h4>
+                  <span className="text-[9.5px] font-mono font-bold px-1.5 py-0.5 rounded-md bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)] text-[var(--smriti-ink-muted)]">
+                    {adService.isAdFreeFocusPassActive() ? 'AD-FREE ACTIVE' : 'REWARDED AD'}
+                  </span>
+                </div>
+                <p className="text-[11px] text-[var(--smriti-ink-muted)] mt-0.5 leading-snug">
+                  Watch 1 short rewarded video ad to pause banner ads for 24 hours
+                </p>
               </div>
-              <p className="text-[11px] text-[var(--smriti-ink-muted)] mt-0.5 leading-snug">
-                Optional 24-hour distraction-free study pass
-              </p>
+              <button
+                type="button"
+                onClick={async () => {
+                  const res = await adService.requestRewardedFocusPass();
+                  if (res.granted) {
+                    toastService.progress('Focus Pass Unlocked', '24-hour banner-free study mode is now active.');
+                  } else {
+                    toastService.neutral('Rewarded Ad', res.reason || 'Complete the short video ad to unlock 24h banner-free study.');
+                  }
+                }}
+                className="px-3.5 py-1.5 rounded-full bg-[var(--smriti-surface-subtle)] hover:border-[var(--smriti-border-strong)] border border-[var(--smriti-border)] text-[var(--smriti-ink)] text-xs font-semibold shrink-0 active:scale-95 transition-micro cursor-pointer"
+              >
+                {adService.isAdFreeFocusPassActive() ? 'Active' : 'Watch Ad'}
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={async () => {
-                const res = await adService.requestRewardedFocusPass();
-                if (res.granted) {
-                  toastService.progress('Focus Pass Unlocked', '24-hour ad-free study mode is now active.');
-                } else {
-                  toastService.neutral('Focus Pass', res.reason || 'Distraction-free focus mode is already ready.');
-                }
-              }}
-              className="px-3.5 py-1.5 rounded-full bg-[var(--smriti-surface-subtle)] hover:border-[var(--smriti-border-strong)] border border-[var(--smriti-border)] text-[var(--smriti-ink)] text-xs font-semibold shrink-0 active:scale-95 transition-micro cursor-pointer"
-            >
-              {adService.isAdFreeFocusPassActive() ? 'Active' : 'Unlock'}
-            </button>
-          </div>
+          )}
         </div>
       </section>
 
