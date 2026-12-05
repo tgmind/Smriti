@@ -38,6 +38,10 @@ describe('AuthScreen - Vedic Gateway & Google Onboarding', () => {
     expect(html).not.toContain('Explore as Guest');
     expect(html).not.toContain('Guest Mode');
     expect(html).toContain('drive.file');
+    expect(html).toContain('./privacy.html');
+    expect(html).toContain('Privacy Policy');
+    expect(html).toContain('./terms.html');
+    expect(html).toContain('Terms of Service');
   });
 
   it('contains Vedic proverb and privacy guarantees', () => {

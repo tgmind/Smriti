@@ -384,6 +384,29 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             <Lock size={11} className="text-[#1B6E4A] shrink-0" />
             <span>Sign in with Google to unlock your private Drive vault</span>
           </p>
+
+          <nav
+            aria-label="Legal links"
+            className="flex items-center justify-center gap-2.5 text-[clamp(0.6rem,1.1vh,0.68rem)] font-medium text-[#7A6F66]"
+          >
+            <a
+              href="./privacy.html"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-[#241F3B] underline underline-offset-2 transition-colors"
+            >
+              Privacy Policy
+            </a>
+            <span aria-hidden="true" className="text-[#D4A373]">•</span>
+            <a
+              href="./terms.html"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-[#241F3B] underline underline-offset-2 transition-colors"
+            >
+              Terms of Service
+            </a>
+          </nav>
         </footer>
       </div>
     </div>

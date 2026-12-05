@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Terms of Service — SMRITI (The Vedic Memory)</title>
+    <meta
+      name="description"
+      content="Terms of Service for SMRITI — Offline-First Audio Learning & Spaced Repetition Platform."
+    />
+    <link rel="icon" type="image/svg+xml" href="./logo.svg" />
+    <link rel="stylesheet" href="./fonts/fonts.css" />
+    <style>
+      :root {
+        --bg: #FAF5EE;
+        --surface: #FFFDF9;
+        --subtle: #F4ECE0;
+        --border: #E8DBC8;
+        --ink: #1C1613;
+        --muted: #6B5E55;
+        --brand: #241F3B;
+        --accent: #D96B43;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+        line-height: 1.65;
+        -webkit-font-smoothing: antialiased;
+      }
+      .wrap {
+        max-width: 780px;
+        margin: 0 auto;
+        padding: 32px 20px 64px;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        flex-wrap: wrap;
+        margin-bottom: 24px;
+      }
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        text-decoration: none;
+        color: var(--ink);
+      }
+      .badge {
+        width: 38px;
+        height: 38px;
+        border-radius: 11px;
+        background: var(--brand);
+        color: #fff;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: 800;
+        font-size: 16px;
+      }
+      .brand-title {
+        font-family: 'Newsreader', Georgia, serif;
+        font-size: 20px;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+      }
+      .nav-links {
+        display: flex;
+        gap: 12px;
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .nav-links a {
+        color: var(--brand);
+        text-decoration: none;
+        padding: 6px 12px;
+        border-radius: 999px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+      }
+      .nav-links a:hover {
+        border-color: var(--accent);
+      }
+      main {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 24px;
+        padding: 28px 24px;
+        box-shadow: 0 4px 18px rgba(28, 22, 19, 0.04);
+      }
+      @media (min-width: 640px) {
+        main { padding: 38px 40px; }
+      }
+      h1 {
+        margin: 0 0 6px;
+        font-family: 'Newsreader', Georgia, serif;
+        font-size: 30px;
+        line-height: 1.2;
+        letter-spacing: -0.02em;
+      }
+      .meta {
+        font-size: 13px;
+        color: var(--muted);
+        margin-bottom: 24px;
+        padding-bottom: 18px;
+        border-bottom: 1px solid var(--border);
+      }
+      h2 {
+        margin: 26px 0 10px;
+        font-size: 18px;
+        font-weight: 700;
+        color: var(--brand);
+      }
+      p, li {
+        font-size: 14.5px;
+        color: var(--ink);
+      }
+      ul {
+        padding-left: 20px;
+        margin: 8px 0 14px;
+      }
+      li { margin-bottom: 6px; }
+      code {
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 12.5px;
+        background: var(--subtle);
+        padding: 2px 6px;
+        border-radius: 6px;
+        border: 1px solid var(--border);
+      }
+      a.inline {
+        color: var(--accent);
+        font-weight: 600;
+      }
+      footer {
+        margin-top: 24px;
+        text-align: center;
+        font-size: 12.5px;
+        color: var(--muted);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <a class="brand" href="./">
+          <span class="badge">स्म</span>
+          <span class="brand-title">SMRITI · The Vedic Memory</span>
+        </a>
+        <nav class="nav-links" aria-label="Legal navigation">
+          <a href="./">Open App</a>
+          <a href="./privacy.html">Privacy Policy</a>
+        </nav>
+      </header>
+
+      <main>
+        <h1>Terms of Service</h1>
+        <div class="meta">
+          <strong>Effective Date:</strong> December 5, 2026 &nbsp;|&nbsp;
+          <strong>Application:</strong> SMRITI (<code>smriti.thoughtfulmindg.workers.dev</code>) &nbsp;|&nbsp;
+          <strong>Contact:</strong> <a class="inline" href="mailto:thoughtfulmindg@gmail.com">thoughtfulmindg@gmail.com</a>
+        </div>
+
+        <p>
+          By accessing or using SMRITI (Web, PWA, or Android application), you agree to be bound by these Terms of
+          Service and our <a class="inline" href="./privacy.html">Privacy Policy</a>. If you do not agree, do not use
+          the application.
+        </p>
+
+        <h2>1. Description of Service</h2>
+        <p>
+          SMRITI is an offline-first educational audio study tool that helps learners record, import, organize, play,
+          and review audio study notes using spaced repetition. SMRITI connects to your personal Google Drive using the
+          narrow <code>https://www.googleapis.com/auth/drive.file</code> scope so your audio files stay in your own
+          storage.
+        </p>
+
+        <h2>2. Eligibility &amp; Accounts</h2>
+        <ul>
+          <li>You must sign in using a valid Google account that you are authorized to use.</li>
+          <li>You are responsible for maintaining the security of your Google account and device.</li>
+          <li>
+            We reserve the right to suspend or restrict access to SMRITI cloud sync or metadata services if an account
+            violates these Terms or engages in abuse.
+          </li>
+        </ul>
+
+        <h2>3. Your Content &amp; Google Drive Ownership</h2>
+        <ul>
+          <li>
+            <strong>100% Ownership:</strong> You retain full ownership and intellectual property rights over all audio
+            recordings, notes, tags, and files you record, upload, or store in your Google Drive through SMRITI.
+          </li>
+          <li>
+            <strong>Your Responsibility:</strong> You confirm that you own or have permission to record, upload, and
+            study any audio files you place into SMRITI, and that your content does not infringe third-party copyrights
+            or applicable laws.
+          </li>
+          <li>
+            <strong>Google Drive Quota &amp; Backups:</strong> Storage capacity is governed by your Google Account's Drive
+            quota and Google's Terms of Service. Local offline browser/device caches may be cleared by your browser, OS,
+            or manual cache cleanup; always verify important files are synced to your Google Drive.
+          </li>
+        </ul>
+
+        <h2>4. Acceptable Use</h2>
+        <p>You agree not to:</p>
+        <ul>
+          <li>Reverse-engineer, disrupt, overload, or bypass authentication, rate limits, or security controls of SMRITI or its backend APIs.</li>
+          <li>Use SMRITI to store, distribute, or share unlawful, harmful, or infringing material.</li>
+          <li>Attempt to tamper with play-count telemetry, RPC endpoints, or another user's data.</li>
+        </ul>
+
+        <h2>5. Third-Party Services</h2>
+        <p>
+          SMRITI integrates with Google Identity Services, Google Drive API, Supabase, and Cloudflare. Your use of those
+          services is also subject to their respective terms and privacy policies.
+        </p>
+
+        <h2>6. Disclaimer of Warranties</h2>
+        <p>
+          SMRITI is provided on an <strong>"AS IS"</strong> and <strong>"AS AVAILABLE"</strong> basis without warranties
+          of any kind, express or implied, including merchantability, fitness for a particular purpose, or uninterrupted
+          availability.
+        </p>
+
+        <h2>7. Limitation of Liability</h2>
+        <p>
+          To the fullest extent permitted by law, SMRITI and its maintainers shall not be liable for any indirect,
+          incidental, special, consequential, or punitive damages, or any loss of data, recordings, or study progress
+          arising from your use of or inability to use the application.
+        </p>
+
+        <h2>8. Changes &amp; Contact</h2>
+        <p>
+          We may update these Terms of Service from time to time. Continued use of SMRITI after changes are posted
+          constitutes acceptance of the updated Terms. For questions, contact
+          <a class="inline" href="mailto:thoughtfulmindg@gmail.com">thoughtfulmindg@gmail.com</a>.
+        </p>
+      </main>
+
+      <footer>
+        &copy; 2026 SMRITI · The Vedic Memory &nbsp;·&nbsp;
+        <a class="inline" href="./">Home</a> &nbsp;·&nbsp;
+        <a class="inline" href="./privacy.html">Privacy Policy</a>
+      </footer>
+    </div>
+  </body>
+</html>
