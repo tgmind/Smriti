@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderToString } from 'react-dom/server';
 import { AuthScreen } from '../AuthScreen';
+import indexHtml from '../../../index.html?raw';
 
 describe('AuthScreen - Vedic Gateway & Google Onboarding', () => {
   let mockStorage: Record<string, string> = {};
@@ -105,5 +106,11 @@ describe('AuthScreen - Vedic Gateway & Google Onboarding', () => {
     expect(html).toContain('Need Help?');
 
     localStorage.clear();
+  });
+
+  it('keeps the Google Search Console ownership verification meta tag in index.html', () => {
+    expect(indexHtml).toContain(
+      '<meta name="google-site-verification" content="WCQHJhb0PoTwYYJn221Esw946r32JOJLHSkNRGsiAv0" />'
+    );
   });
 });
