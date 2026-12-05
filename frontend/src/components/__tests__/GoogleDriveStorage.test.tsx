@@ -37,6 +37,10 @@ describe('GoogleDriveStorage UI component', () => {
     expect(html).toContain('Gmail &amp; Google Photos');
     expect(html).toContain('Free Quota Available');
     expect(html).toContain('Disconnect Google Drive');
+    expect(html).toContain('Bars');
+    expect(html).toContain('Smriti Notes');
+    expect(html).toContain('&lt;0.1%');
+    expect(html).toContain('Docs, PDFs &amp; other Drive files');
   });
 
   it('renders minimalistic and beautiful empty state when drive is not connected, without fake account or placeholders', () => {

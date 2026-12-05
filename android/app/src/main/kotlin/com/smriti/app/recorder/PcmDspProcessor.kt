@@ -60,7 +60,7 @@ class PcmDspProcessor(
         } else {
             attenuationFactor
         }
-        val smoothing = if (targetGain > gateEnvelope) 0.25 else 0.08
+        val smoothing = if (targetGain > gateEnvelope) 0.75 else 0.15
         gateEnvelope += (targetGain - gateEnvelope) * smoothing
 
         var outSumSq = 0.0

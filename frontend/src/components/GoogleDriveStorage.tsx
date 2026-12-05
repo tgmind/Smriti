@@ -52,6 +52,7 @@ export interface GoogleDriveStorageProps {
   audioItems: AudioItem[];
   isDriveConnected: boolean;
   isSyncingDrive?: boolean;
+  hideAccountEmail?: boolean;
   onConnectDrive: () => void;
   onDisconnectDrive: () => void;
   onSyncDrive?: () => void;
@@ -63,6 +64,7 @@ export const GoogleDriveStorage: React.FC<GoogleDriveStorageProps> = ({
   audioItems,
   isDriveConnected,
   isSyncingDrive = false,
+  hideAccountEmail = false,
   onConnectDrive,
   onDisconnectDrive,
   onSyncDrive,
@@ -100,6 +102,7 @@ export const GoogleDriveStorage: React.FC<GoogleDriveStorageProps> = ({
 
   // Format helpers
   const formatBytes = (bytes: number): string => {
+    if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
     if (bytes >= 1024 * 1024 * 1024) {
       return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
     }
@@ -109,7 +112,15 @@ export const GoogleDriveStorage: React.FC<GoogleDriveStorageProps> = ({
     if (bytes >= 1024) {
       return `${(bytes / 1024).toFixed(0)} KB`;
     }
-    return `${bytes} B`;
+    return `${Math.round(bytes)} B`;
+  };
+
+  const formatPercent = (bytes: number, total: number): string => {
+    if (total <= 0 || bytes <= 0) return '0%';
+    const pct = (bytes / total) * 100;
+    if (pct < 0.1) return '<0.1%';
+    if (pct >= 99.9 && bytes < total) return '99.9%';
+    return `${pct.toFixed(1)}%`;
   };
 
   const totalBytes = quota?.totalBytes || 15 * 1024 * 1024 * 1024;
@@ -130,68 +141,79 @@ export const GoogleDriveStorage: React.FC<GoogleDriveStorageProps> = ({
   const chartConfig = {
     smriti: {
       label: 'Smriti Notes',
-      color: '#2563eb', // Electric Blue
+      color: '#2563eb',
       icon: Headphones
     },
     drive: {
-      label: 'Google Drive Files',
-      color: '#f59e0b', // Amber
+      label: 'Drive Files',
+      color: '#f59e0b',
       icon: Folder
     },
     gmail: {
       label: 'Gmail & Photos',
-      color: '#ef4444', // Red/Coral
+      color: '#f43f5e',
       icon: Mail
     },
     free: {
       label: 'Available Free',
-      color: '#e2e8f0', // Slate 200
+      color: '#cbd5e1',
       icon: Cloud
     }
   } satisfies ChartConfig;
 
-  // Pie / Donut Data (in MB for fine granularity)
-  const pieData = [
+  const legendItems = [
     {
       name: 'Smriti Notes',
       key: 'smriti',
-      value: Math.round(smritiBytes / (1024 * 1024)),
+      bytes: smritiBytes,
       fill: '#2563eb',
-      display: formatBytes(smritiBytes)
+      display: formatBytes(smritiBytes),
+      pct: formatPercent(smritiBytes, totalBytes),
     },
     {
       name: 'Drive Files',
       key: 'drive',
-      value: Math.round(otherDriveBytes / (1024 * 1024)),
+      bytes: otherDriveBytes,
       fill: '#f59e0b',
-      display: formatBytes(otherDriveBytes)
+      display: formatBytes(otherDriveBytes),
+      pct: formatPercent(otherDriveBytes, totalBytes),
     },
     {
       name: 'Gmail & Photos',
       key: 'gmail',
-      value: Math.round(otherGoogleBytes / (1024 * 1024)),
-      fill: '#ef4444',
-      display: formatBytes(otherGoogleBytes)
+      bytes: otherGoogleBytes,
+      fill: '#f43f5e',
+      display: formatBytes(otherGoogleBytes),
+      pct: formatPercent(otherGoogleBytes, totalBytes),
     },
     {
       name: 'Available Free',
       key: 'free',
-      value: Math.round(freeBytes / (1024 * 1024)),
-      fill: '#e2e8f0',
-      display: formatBytes(freeBytes)
+      bytes: freeBytes,
+      fill: 'var(--smriti-border-strong)',
+      display: formatBytes(freeBytes),
+      pct: `${freePercent}%`,
     }
   ];
 
-  // Bar Chart Data (in GB)
-  const barData = [
-    {
-      category: 'Storage',
-      smriti: Number((smritiBytes / (1024 * 1024 * 1024)).toFixed(3)),
-      drive: Number((otherDriveBytes / (1024 * 1024 * 1024)).toFixed(2)),
-      gmail: Number((otherGoogleBytes / (1024 * 1024 * 1024)).toFixed(2)),
-      free: Number((freeBytes / (1024 * 1024 * 1024)).toFixed(2))
-    }
-  ];
+  // Exact byte-proportional pie slices (exclude 0-byte items to eliminate phantom gap artifacts)
+  const pieData = legendItems.filter((item) => item.bytes > 0);
+
+  // Horizontal Category Share Data (0..100% scale so even small MB categories remain clear & proportional)
+  const barData = legendItems.map((item) => ({
+    category:
+      item.key === 'smriti'
+        ? 'Smriti'
+        : item.key === 'drive'
+        ? 'Drive'
+        : item.key === 'gmail'
+        ? 'Gmail'
+        : 'Free',
+    pct: totalBytes > 0 ? Number(((item.bytes / totalBytes) * 100).toFixed(2)) : 0,
+    display: item.display,
+    pctLabel: item.pct,
+    fill: item.fill,
+  }));
 
   if (!isDriveConnected) {
     return (
@@ -232,17 +254,17 @@ export const GoogleDriveStorage: React.FC<GoogleDriveStorageProps> = ({
 
   return (
     <div
-      className={`bg-[var(--smriti-surface)] border border-[var(--smriti-border)] rounded-3xl p-4.5 shadow-2xs space-y-4 ${
+      className={`bg-[var(--smriti-surface)] border border-[var(--smriti-border)] rounded-[24px] p-4 sm:p-5 shadow-2xs space-y-4 ${
         className || ''
       }`}
     >
-      {/* 1. Header with Account Identity & Status */}
-      <div className="flex items-start justify-between">
-        <div className="flex items-center gap-3">
-          <div className="w-11 h-11 rounded-2xl bg-sky-500/12 text-sky-500 border border-sky-500/25 flex items-center justify-center shadow-2xs shrink-0">
-            <Cloud size={22} strokeWidth={2.2} />
+      {/* 1. Header with Storage Title & Refresh */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="size-10 rounded-2xl bg-sky-500/12 text-sky-500 border border-sky-500/25 flex items-center justify-center shrink-0">
+            <Cloud size={20} strokeWidth={2.1} />
           </div>
-          <div>
+          <div className="min-w-0">
             <div className="flex items-center gap-1.5 flex-wrap">
               <h3 className="text-xs font-bold text-[var(--smriti-ink)] uppercase tracking-wider">
                 Google Drive Storage
@@ -251,10 +273,12 @@ export const GoogleDriveStorage: React.FC<GoogleDriveStorageProps> = ({
                 Connected
               </span>
             </div>
-            <p className="text-xs font-semibold text-[var(--smriti-ink-muted)] mt-0.5 flex items-center gap-1">
-              <span>{quota?.userEmail || googleDriveService.getUserProfile()?.email || 'Personal Google Account'}</span>
-              <ShieldCheck size={12} className="text-[var(--smriti-emerald)] shrink-0" />
-            </p>
+            {!hideAccountEmail && (
+              <p className="text-xs font-medium text-[var(--smriti-ink-muted)] mt-0.5 flex items-center gap-1 break-all">
+                <span>{quota?.userEmail || googleDriveService.getUserProfile()?.email || 'Personal Google Account'}</span>
+                <ShieldCheck size={12} className="text-[var(--smriti-emerald)] shrink-0" />
+              </p>
+            )}
           </div>
         </div>
 
@@ -263,8 +287,9 @@ export const GoogleDriveStorage: React.FC<GoogleDriveStorageProps> = ({
           type="button"
           onClick={fetchQuota}
           disabled={isLoading}
-          className="p-2 rounded-xl text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-ink)] hover:bg-[var(--smriti-surface-subtle)] transition-colors cursor-pointer"
+          className="size-8 rounded-xl text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-ink)] hover:bg-[var(--smriti-surface-subtle)] border border-transparent hover:border-[var(--smriti-border)] flex items-center justify-center transition-colors cursor-pointer shrink-0"
           title="Refresh storage quota"
+          aria-label="Refresh storage quota"
         >
           <RefreshCw
             size={14}
@@ -273,33 +298,38 @@ export const GoogleDriveStorage: React.FC<GoogleDriveStorageProps> = ({
         </button>
       </div>
 
-      {/* 2. Key Metrics Card */}
-      <div className="p-3.5 rounded-2xl bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)] flex items-center justify-between">
-        <div>
+      {/* 2. Key Metrics Card (Zero mid-number wrapping) */}
+      <div className="p-3.5 rounded-2xl bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)] grid grid-cols-2 gap-3 items-center">
+        <div className="min-w-0">
           <span className="text-[10px] font-mono uppercase tracking-wider text-[var(--smriti-ink-muted)] font-bold block">
             Account Usage
           </span>
-          <div className="flex items-baseline gap-1.5 mt-0.5">
-            <span className="text-lg font-black text-[var(--smriti-ink)] font-mono tracking-tight">
+          <div className="mt-1 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+            <span className="text-lg font-extrabold text-[var(--smriti-ink)] font-mono tracking-tight whitespace-nowrap tabular-nums">
               {formatBytes(totalUsedBytes)}
             </span>
-            <span className="text-xs text-[var(--smriti-ink-muted)] font-medium">
+            <span className="text-[11px] text-[var(--smriti-ink-muted)] font-medium whitespace-nowrap tabular-nums">
               of {formatBytes(totalBytes)} ({usedPercent}%)
             </span>
           </div>
         </div>
 
-        <div className="text-right">
-          <span className="text-[10px] font-mono uppercase tracking-wider text-[var(--smriti-emerald)] font-bold block">
+        <div className="text-right min-w-0">
+          <span className="text-[10px] font-mono uppercase tracking-wider text-[var(--smriti-emerald)] font-bold block whitespace-nowrap">
             Available Free
           </span>
-          <span className="text-sm font-black text-[var(--smriti-emerald)] font-mono">
-            {formatBytes(freeBytes)}
-          </span>
+          <div className="mt-1 flex flex-col items-end">
+            <span className="text-lg font-extrabold text-[var(--smriti-emerald)] font-mono tracking-tight whitespace-nowrap tabular-nums">
+              {formatBytes(freeBytes)}
+            </span>
+            <span className="text-[11px] text-[var(--smriti-ink-muted)] font-medium whitespace-nowrap tabular-nums">
+              {freePercent}% remaining
+            </span>
+          </div>
         </div>
       </div>
 
-      {/* 3. Stacked Progress Bar (Multi-Segment Indicator) */}
+      {/* 3. Precision Multi-Segment Storage Bar */}
       <div className="space-y-1.5">
         <Progress value={totalUsedBytes} max={totalBytes}>
           <div className="flex justify-between items-center text-[11px] font-mono text-[var(--smriti-ink-muted)] mb-1">
@@ -311,146 +341,198 @@ export const GoogleDriveStorage: React.FC<GoogleDriveStorageProps> = ({
             </ProgressValue>
           </div>
 
-          <ProgressTrack className="h-3 shadow-inner">
-            {/* Smriti Audio Notes segment */}
-            <ProgressIndicator
-              value={Math.max(1, (smritiBytes / totalBytes) * 100)}
-              className="bg-blue-600 rounded-none first:rounded-l-full"
-              title={`Smriti Notes: ${formatBytes(smritiBytes)}`}
-            />
-            {/* Google Drive files segment */}
-            <ProgressIndicator
-              value={(otherDriveBytes / totalBytes) * 100}
-              className="bg-amber-500 rounded-none"
-              title={`Drive Files: ${formatBytes(otherDriveBytes)}`}
-            />
-            {/* Gmail & Photos segment */}
-            <ProgressIndicator
-              value={(otherGoogleBytes / totalBytes) * 100}
-              className="bg-rose-500 rounded-none last:rounded-r-full"
-              title={`Gmail & Photos: ${formatBytes(otherGoogleBytes)}`}
-            />
+          <ProgressTrack className="h-2.5 bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)]/70 gap-[1.5px]">
+            {smritiBytes > 0 && (
+              <ProgressIndicator
+                value={(smritiBytes / totalBytes) * 100}
+                style={{ minWidth: '4px' }}
+                className="bg-blue-600 !rounded-none first:!rounded-l-full last:!rounded-r-full"
+                title={`Smriti Notes: ${formatBytes(smritiBytes)}`}
+              />
+            )}
+            {otherDriveBytes > 0 && (
+              <ProgressIndicator
+                value={(otherDriveBytes / totalBytes) * 100}
+                style={{ minWidth: '4px' }}
+                className="bg-amber-500 !rounded-none first:!rounded-l-full last:!rounded-r-full"
+                title={`Drive Files: ${formatBytes(otherDriveBytes)}`}
+              />
+            )}
+            {otherGoogleBytes > 0 && (
+              <ProgressIndicator
+                value={(otherGoogleBytes / totalBytes) * 100}
+                style={{ minWidth: '4px' }}
+                className="bg-rose-500 !rounded-none first:!rounded-l-full last:!rounded-r-full"
+                title={`Gmail & Photos: ${formatBytes(otherGoogleBytes)}`}
+              />
+            )}
           </ProgressTrack>
         </Progress>
       </div>
 
-      {/* 4. Chart Visualization Toggle & Canvas (Recharts) */}
-      <div className="pt-1 border-t border-[var(--smriti-border)]">
-        <div className="flex items-center justify-between mb-2">
+      {/* 4. Precision Chart Visualization & Inline Legend */}
+      <div className="pt-2 border-t border-[var(--smriti-border)]">
+        <div className="flex items-center justify-between mb-2.5">
           <span className="text-[10px] font-mono uppercase tracking-wider text-[var(--smriti-ink-muted)] font-bold">
             Usage Breakdown
           </span>
-          <div className="flex items-center gap-1 bg-[var(--smriti-surface-subtle)] p-0.5 rounded-lg text-[var(--smriti-ink-muted)] border border-[var(--smriti-border)]">
+          <div className="flex items-center gap-1 bg-[var(--smriti-surface-subtle)] p-0.5 rounded-xl text-[var(--smriti-ink-muted)] border border-[var(--smriti-border)]">
             <button
               type="button"
               onClick={() => setChartView('donut')}
-              className={`p-1 rounded-md text-[10px] flex items-center gap-1 font-semibold transition-all cursor-pointer ${
+              className={`px-2 py-1 rounded-lg text-[10px] flex items-center gap-1 font-semibold transition-all cursor-pointer ${
                 chartView === 'donut'
                   ? 'bg-[var(--smriti-surface)] text-[var(--smriti-ink)] shadow-2xs font-bold'
                   : 'text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-ink)]'
               }`}
               title="Donut Chart"
             >
-              <PieIcon size={12} />
+              <PieIcon size={11} />
               <span>Donut</span>
             </button>
             <button
               type="button"
               onClick={() => setChartView('bar')}
-              className={`p-1 rounded-md text-[10px] flex items-center gap-1 font-semibold transition-all cursor-pointer ${
+              className={`px-2 py-1 rounded-lg text-[10px] flex items-center gap-1 font-semibold transition-all cursor-pointer ${
                 chartView === 'bar'
                   ? 'bg-[var(--smriti-surface)] text-[var(--smriti-ink)] shadow-2xs font-bold'
                   : 'text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-ink)]'
               }`}
-              title="Bar Chart"
+              title="Category Bar Chart"
             >
-              <BarChart2 size={12} />
-              <span>Stacked</span>
+              <BarChart2 size={11} />
+              <span>Bars</span>
             </button>
           </div>
         </div>
 
-        {/* Chart Container with Recharts - Compact & Elegant */}
-        <div className="bg-[var(--smriti-surface-subtle)] rounded-2xl p-2 border border-[var(--smriti-border)]">
+        {/* Precision Chart Container */}
+        <div className="bg-[var(--smriti-surface-subtle)] rounded-2xl p-3 border border-[var(--smriti-border)]">
           {chartView === 'donut' ? (
-            <div className="relative h-32 w-full flex items-center justify-center">
+            <div className="flex items-center gap-3.5">
+              {/* Crisp Clockwise Donut */}
+              <div className="relative size-[116px] shrink-0 flex items-center justify-center">
+                <ChartContainer
+                  config={chartConfig}
+                  className="size-[116px] aspect-square"
+                >
+                  <PieChart>
+                    <ChartTooltip
+                      content={
+                        <ChartTooltipContent
+                          formatter={(_val, name, item) => (
+                            <div className="flex items-center justify-between gap-4 w-full">
+                              <span className="font-semibold text-[var(--smriti-ink)]">{name}</span>
+                              <span className="font-mono font-bold text-[var(--smriti-ink)]">
+                                {item.payload?.display} ({item.payload?.pct})
+                              </span>
+                            </div>
+                          )}
+                        />
+                      }
+                    />
+                    <Pie
+                      data={pieData}
+                      dataKey="bytes"
+                      nameKey="name"
+                      startAngle={90}
+                      endAngle={-270}
+                      innerRadius={37}
+                      outerRadius={52}
+                      paddingAngle={pieData.length > 1 ? 1.5 : 0}
+                      minAngle={3}
+                      cornerRadius={3}
+                      stroke="none"
+                      isAnimationActive={false}
+                    >
+                      {pieData.map((entry) => (
+                        <Cell key={entry.key} fill={entry.fill} />
+                      ))}
+                    </Pie>
+                  </PieChart>
+                </ChartContainer>
+
+                {/* Center Donut Label */}
+                <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                  <span className="text-sm font-black font-mono text-[var(--smriti-ink)] tabular-nums leading-none">
+                    {freePercent}%
+                  </span>
+                  <span className="text-[8.5px] font-mono text-[var(--smriti-ink-muted)] font-bold uppercase tracking-wider mt-1">
+                    Free
+                  </span>
+                </div>
+              </div>
+
+              {/* Precision Right-Side Legend */}
+              <div className="flex-1 min-w-0 space-y-2">
+                {legendItems.map((item) => (
+                  <div key={item.key} className="flex items-center justify-between gap-2 text-[11px]">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span
+                        className="size-2 rounded-full shrink-0"
+                        style={{ backgroundColor: item.fill }}
+                      />
+                      <span className="font-semibold text-[var(--smriti-ink)] truncate">
+                        {item.name}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0 font-mono tabular-nums">
+                      <span className="font-bold text-[var(--smriti-ink)]">{item.display}</span>
+                      <span className="text-[10px] text-[var(--smriti-ink-muted)] w-10 text-right">
+                        {item.pct}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="h-32 w-full">
               <ChartContainer
                 config={chartConfig}
                 className="h-32 w-full aspect-auto"
               >
-                <PieChart>
-                  <ChartTooltip
-                    content={
-                      <ChartTooltipContent
-                        formatter={(val, name, item) => (
-                          <div className="flex items-center justify-between gap-4 w-full">
-                            <span className="font-semibold text-[var(--smriti-ink)]">{name}</span>
-                            <span className="font-mono font-bold text-[var(--smriti-ink)]">
-                              {item.payload?.display || `${val} MB`}
-                            </span>
-                          </div>
-                        )}
-                      />
-                    }
-                  />
-                  <Pie
-                    data={pieData}
-                    dataKey="value"
-                    nameKey="name"
-                    innerRadius={36}
-                    outerRadius={52}
-                    paddingAngle={3}
-                    strokeWidth={2}
-                    stroke="var(--smriti-surface)"
-                  >
-                    {pieData.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={entry.fill} />
-                    ))}
-                  </Pie>
-                </PieChart>
-              </ChartContainer>
-
-              {/* Center Donut Label */}
-              <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                <span className="text-xs font-black font-mono text-[var(--smriti-ink)]">
-                  {freePercent}%
-                </span>
-                <span className="text-[8.5px] font-mono text-[var(--smriti-ink-muted)] font-bold uppercase tracking-wider">
-                  Available
-                </span>
-              </div>
-            </div>
-          ) : (
-            <div className="h-24 w-full flex items-center">
-              <ChartContainer
-                config={chartConfig}
-                className="h-24 w-full aspect-auto"
-              >
                 <BarChart
                   data={barData}
                   layout="vertical"
-                  margin={{ top: 8, right: 10, left: 10, bottom: 8 }}
+                  margin={{ top: 2, right: 10, left: 0, bottom: 2 }}
                 >
-                  <XAxis type="number" hide domain={[0, Number((totalBytes / (1024 * 1024 * 1024)).toFixed(1))]} />
-                  <YAxis type="category" dataKey="category" hide />
+                  <XAxis type="number" domain={[0, 100]} hide />
+                  <YAxis
+                    type="category"
+                    dataKey="category"
+                    width={48}
+                    axisLine={false}
+                    tickLine={false}
+                    tick={{ fontSize: 10.5, fontWeight: 600, fill: 'var(--smriti-ink-muted)' }}
+                  />
                   <ChartTooltip
                     content={
                       <ChartTooltipContent
-                        formatter={(val, name) => (
+                        formatter={(_val, _name, item) => (
                           <div className="flex items-center justify-between gap-3 w-full">
-                            <span className="font-semibold text-[var(--smriti-ink)]">{name}</span>
+                            <span className="font-semibold text-[var(--smriti-ink)]">
+                              {item.payload?.category}
+                            </span>
                             <span className="font-mono font-bold text-[var(--smriti-ink)]">
-                              {val} GB
+                              {item.payload?.display} ({item.payload?.pctLabel})
                             </span>
                           </div>
                         )}
                       />
                     }
                   />
-                  <Bar dataKey="smriti" stackId="a" fill="#2563eb" radius={[4, 0, 0, 4]} />
-                  <Bar dataKey="drive" stackId="a" fill="#f59e0b" />
-                  <Bar dataKey="gmail" stackId="a" fill="#ef4444" />
-                  <Bar dataKey="free" stackId="a" fill="#e2e8f0" radius={[0, 4, 4, 0]} />
+                  <Bar
+                    dataKey="pct"
+                    barSize={12}
+                    radius={[0, 6, 6, 0]}
+                    background={{ fill: 'var(--smriti-surface)', radius: 6 }}
+                    isAnimationActive={false}
+                  >
+                    {barData.map((entry) => (
+                      <Cell key={entry.category} fill={entry.fill} />
+                    ))}
+                  </Bar>
                 </BarChart>
               </ChartContainer>
             </div>
@@ -458,106 +540,106 @@ export const GoogleDriveStorage: React.FC<GoogleDriveStorageProps> = ({
         </div>
       </div>
 
-      {/* 5. Detailed Breakdown List: Unified Inset Card */}
+      {/* 5. Detailed Breakdown List: Zero Text Clipping */}
       <div className="bg-[var(--smriti-surface)] border border-[var(--smriti-border)] rounded-2xl overflow-hidden divide-y divide-[var(--smriti-border)]/70 shadow-2xs">
         {/* Smriti Audio Notes */}
-        <div className="flex items-center justify-between p-2.5 px-3 hover:bg-[var(--smriti-surface-subtle)]/60 transition-colors">
+        <div className="flex items-center justify-between gap-3 p-3 hover:bg-[var(--smriti-surface-subtle)]/60 transition-colors">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="size-7 rounded-lg bg-blue-500/12 text-blue-500 border border-blue-500/25 flex items-center justify-center shrink-0">
-              <Headphones size={13} />
+            <div className="size-8 rounded-xl bg-blue-500/12 text-blue-500 border border-blue-500/25 flex items-center justify-center shrink-0">
+              <Headphones size={14} />
             </div>
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs font-bold text-[var(--smriti-ink)] truncate">Smriti Audio Notes</span>
-                <span className="text-[8.5px] font-mono bg-blue-500/12 text-blue-500 border border-blue-500/25 px-1.5 py-0.2 rounded-md font-bold shrink-0">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="text-xs font-bold text-[var(--smriti-ink)]">Smriti Audio Notes</span>
+                <span className="text-[9px] font-mono bg-blue-500/12 text-blue-500 border border-blue-500/25 px-1.5 py-0.2 rounded-md font-bold shrink-0">
                   Active
                 </span>
               </div>
-              <p className="text-[10px] text-[var(--smriti-ink-muted)] font-mono truncate">
-                {audioItems.length} {audioItems.length === 1 ? 'lesson note' : 'lesson notes'} stored in Drive
+              <p className="text-[11px] text-[var(--smriti-ink-muted)] leading-snug mt-0.5">
+                {audioItems.length} {audioItems.length === 1 ? 'lesson note' : 'lesson notes'} in Drive
               </p>
             </div>
           </div>
           <div className="text-right shrink-0">
-            <span className="text-xs font-bold font-mono text-blue-500 block">
+            <span className="text-xs font-bold font-mono text-blue-500 block whitespace-nowrap tabular-nums">
               {formatBytes(smritiBytes)}
             </span>
-            <span className="text-[9.5px] font-mono text-[var(--smriti-ink-muted)]">
-              {((smritiBytes / totalBytes) * 100).toFixed(1)}%
+            <span className="text-[10px] font-mono text-[var(--smriti-ink-muted)] tabular-nums">
+              {formatPercent(smritiBytes, totalBytes)}
             </span>
           </div>
         </div>
 
         {/* Google Drive Files */}
-        <div className="flex items-center justify-between p-2.5 px-3 hover:bg-[var(--smriti-surface-subtle)]/60 transition-colors">
+        <div className="flex items-center justify-between gap-3 p-3 hover:bg-[var(--smriti-surface-subtle)]/60 transition-colors">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="size-7 rounded-lg bg-amber-500/12 text-amber-500 border border-amber-500/25 flex items-center justify-center shrink-0">
-              <Folder size={13} />
+            <div className="size-8 rounded-xl bg-amber-500/12 text-amber-500 border border-amber-500/25 flex items-center justify-center shrink-0">
+              <Folder size={14} />
             </div>
             <div className="min-w-0">
-              <h4 className="text-xs font-bold text-[var(--smriti-ink)] truncate">
+              <h4 className="text-xs font-bold text-[var(--smriti-ink)]">
                 Google Drive Documents
               </h4>
-              <p className="text-[10px] text-[var(--smriti-ink-muted)] font-mono truncate">
-                Docs, sheets, PDFs &amp; other files
+              <p className="text-[11px] text-[var(--smriti-ink-muted)] leading-snug mt-0.5">
+                Docs, PDFs &amp; other Drive files
               </p>
             </div>
           </div>
           <div className="text-right shrink-0">
-            <span className="text-xs font-bold font-mono text-[var(--smriti-ink)] block">
+            <span className="text-xs font-bold font-mono text-[var(--smriti-ink)] block whitespace-nowrap tabular-nums">
               {formatBytes(otherDriveBytes)}
             </span>
-            <span className="text-[9.5px] font-mono text-[var(--smriti-ink-muted)]">
-              {((otherDriveBytes / totalBytes) * 100).toFixed(1)}%
+            <span className="text-[10px] font-mono text-[var(--smriti-ink-muted)] tabular-nums">
+              {formatPercent(otherDriveBytes, totalBytes)}
             </span>
           </div>
         </div>
 
         {/* Gmail & Google Photos */}
-        <div className="flex items-center justify-between p-2.5 px-3 hover:bg-[var(--smriti-surface-subtle)]/60 transition-colors">
+        <div className="flex items-center justify-between gap-3 p-3 hover:bg-[var(--smriti-surface-subtle)]/60 transition-colors">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="size-7 rounded-lg bg-rose-500/12 text-rose-500 border border-rose-500/25 flex items-center justify-center shrink-0">
-              <Mail size={13} />
+            <div className="size-8 rounded-xl bg-rose-500/12 text-rose-500 border border-rose-500/25 flex items-center justify-center shrink-0">
+              <Mail size={14} />
             </div>
             <div className="min-w-0">
-              <h4 className="text-xs font-bold text-[var(--smriti-ink)] truncate">
+              <h4 className="text-xs font-bold text-[var(--smriti-ink)]">
                 Gmail &amp; Google Photos
               </h4>
-              <p className="text-[10px] text-[var(--smriti-ink-muted)] font-mono truncate">
-                Messages, attachments &amp; media
+              <p className="text-[11px] text-[var(--smriti-ink-muted)] leading-snug mt-0.5">
+                Messages &amp; media attachments
               </p>
             </div>
           </div>
           <div className="text-right shrink-0">
-            <span className="text-xs font-bold font-mono text-[var(--smriti-ink)] block">
+            <span className="text-xs font-bold font-mono text-[var(--smriti-ink)] block whitespace-nowrap tabular-nums">
               {formatBytes(otherGoogleBytes)}
             </span>
-            <span className="text-[9.5px] font-mono text-[var(--smriti-ink-muted)]">
-              {((otherGoogleBytes / totalBytes) * 100).toFixed(1)}%
+            <span className="text-[10px] font-mono text-[var(--smriti-ink-muted)] tabular-nums">
+              {formatPercent(otherGoogleBytes, totalBytes)}
             </span>
           </div>
         </div>
 
         {/* Free Space */}
-        <div className="flex items-center justify-between p-2.5 px-3 bg-[var(--smriti-surface-subtle)]/50">
+        <div className="flex items-center justify-between gap-3 p-3 bg-[var(--smriti-surface-subtle)]/40">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="size-7 rounded-lg bg-[var(--smriti-surface-subtle)] text-[var(--smriti-ink-muted)] border border-[var(--smriti-border)] flex items-center justify-center shrink-0">
-              <Cloud size={13} />
+            <div className="size-8 rounded-xl bg-[var(--smriti-surface-subtle)] text-[var(--smriti-ink-muted)] border border-[var(--smriti-border)] flex items-center justify-center shrink-0">
+              <Cloud size={14} />
             </div>
             <div className="min-w-0">
-              <h4 className="text-xs font-bold text-[var(--smriti-ink)] truncate">
+              <h4 className="text-xs font-bold text-[var(--smriti-ink)]">
                 Free Quota Available
               </h4>
-              <p className="text-[10px] text-[var(--smriti-ink-muted)] font-mono truncate">
+              <p className="text-[11px] text-[var(--smriti-ink-muted)] leading-snug mt-0.5">
                 Remaining capacity for recordings
               </p>
             </div>
           </div>
           <div className="text-right shrink-0">
-            <span className="text-xs font-bold font-mono text-[var(--smriti-emerald)] block">
+            <span className="text-xs font-bold font-mono text-[var(--smriti-emerald)] block whitespace-nowrap tabular-nums">
               {formatBytes(freeBytes)}
             </span>
-            <span className="text-[9.5px] font-mono text-[var(--smriti-ink-muted)]">
+            <span className="text-[10px] font-mono text-[var(--smriti-ink-muted)] tabular-nums">
               {freePercent}%
             </span>
           </div>
@@ -570,33 +652,33 @@ export const GoogleDriveStorage: React.FC<GoogleDriveStorageProps> = ({
           <RefreshCw size={16} className="text-sky-500 animate-spin shrink-0" />
           <div className="min-w-0 flex-1">
             <p className="text-xs font-bold text-[var(--smriti-ink)]">Retrieving Cloud Data...</p>
-            <p className="text-[10px] text-[var(--smriti-ink-muted)] font-mono">
-              Scanning folders and indexing audio notes from your Google Drive
+            <p className="text-[11px] text-[var(--smriti-ink-muted)] leading-snug">
+              Scanning folders and indexing audio notes from Google Drive
             </p>
           </div>
         </div>
       )}
 
-      <div className="flex flex-col gap-2 pt-1">
+      <div className="grid grid-cols-1 gap-2 pt-0.5">
         {onSyncDrive && (
           <button
             type="button"
             onClick={onSyncDrive}
             disabled={isSyncingDrive}
-            className="w-full py-2.5 px-3.5 rounded-xl bg-sky-500/12 hover:bg-sky-500/18 text-sky-600 dark:text-sky-300 border border-sky-500/25 text-xs font-semibold flex items-center justify-between active:scale-[0.99] transition-all cursor-pointer shadow-2xs disabled:opacity-50"
+            className="w-full py-2.5 px-3.5 rounded-xl bg-[var(--smriti-surface-subtle)] hover:bg-sky-500/10 text-[var(--smriti-ink)] hover:text-sky-600 dark:hover:text-sky-300 border border-[var(--smriti-border)] hover:border-sky-500/30 text-xs font-semibold flex items-center justify-between active:scale-[0.99] transition-all cursor-pointer disabled:opacity-50"
           >
             <span className="flex items-center gap-2">
               <RefreshCw size={13} className={isSyncingDrive ? 'animate-spin text-sky-500' : 'text-sky-500'} />
               <span>Sync / Refresh from Google Drive</span>
             </span>
-            <ArrowRight size={13} className="text-sky-500" />
+            <ArrowRight size={13} className="text-[var(--smriti-ink-muted)]" />
           </button>
         )}
 
         <button
           type="button"
           onClick={onDisconnectDrive}
-          className="w-full py-2.5 px-3.5 rounded-xl bg-[var(--smriti-surface-subtle)] hover:bg-[var(--smriti-rose)]/10 text-[var(--smriti-ink)] hover:text-[var(--smriti-rose)] border border-[var(--smriti-border)] hover:border-[var(--smriti-rose)]/30 text-xs font-semibold flex items-center justify-between active:scale-[0.99] transition-all cursor-pointer shadow-2xs"
+          className="w-full py-2.5 px-3.5 rounded-xl bg-[var(--smriti-surface-subtle)] hover:bg-[var(--smriti-rose)]/10 text-[var(--smriti-ink)] hover:text-[var(--smriti-rose)] border border-[var(--smriti-border)] hover:border-[var(--smriti-rose)]/30 text-xs font-semibold flex items-center justify-between active:scale-[0.99] transition-all cursor-pointer"
         >
           <span className="flex items-center gap-2">
             <LogOut size={13} className="text-[var(--smriti-rose)]" />
@@ -607,10 +689,10 @@ export const GoogleDriveStorage: React.FC<GoogleDriveStorageProps> = ({
       </div>
 
       {/* 7. Zero Central Server Privacy Banner */}
-      <div className="p-2.5 rounded-xl bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)] flex items-start gap-2">
+      <div className="p-3 rounded-xl bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)] flex items-start gap-2.5">
         <Sparkles size={13} className="text-[var(--smriti-gold)] shrink-0 mt-0.5" />
-        <p className="text-[10.5px] text-[var(--smriti-ink-muted)] leading-snug">
-          <strong className="text-[var(--smriti-ink)] font-semibold">Multi-Account &amp; Safe Disconnect:</strong> Connect multiple Google Drive accounts on one device. Disconnecting immediately and safely purges all local cache and audio files to safeguard user privacy.
+        <p className="text-[11px] text-[var(--smriti-ink-muted)] leading-relaxed">
+          <strong className="text-[var(--smriti-ink)] font-semibold">Safe Account Switching:</strong> Disconnecting immediately clears local audio caches on this device while keeping your Google Drive files intact.
         </p>
       </div>
     </div>

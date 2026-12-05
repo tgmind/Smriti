@@ -71,7 +71,7 @@ export const PlayCountInstrument: React.FC<PlayCountInstrumentProps> = ({
     return (
       <div
         data-testid="play-count-card"
-        className={`flex flex-col items-end shrink-0 gap-1 min-w-[56px] ${
+        className={`flex flex-col items-center shrink-0 gap-1 min-w-[56px] ${
           celebrating ? 'animate-playcount-celebrate' : ''
         } ${className}`}
         title={`${safeCount} verified plays · ${milestone.vedicStage} (${theme.label})`}

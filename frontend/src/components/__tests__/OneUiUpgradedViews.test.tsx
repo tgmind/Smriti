@@ -1,11 +1,13 @@
 import { describe, it, expect, vi } from 'vitest';
 import { renderToString } from 'react-dom/server';
-import { MobileDataMeterCard } from '../ui/MobileDataMeterCard';
+import { MobileDataMeterCard, MobileDataMeterButton } from '../ui/MobileDataMeterCard';
 import { CacheMonitorCard } from '../ui/CacheMonitorCard';
 import { TrackRow } from '../ui/TrackRow';
 import { ProgressTab } from '../ProgressTab';
+import { LibraryTab } from '../LibraryTab';
+import { ProfileTab } from '../ProfileTab';
 import { FullScreenPlayer } from '../FullScreenPlayer';
-import { AudioItem, DailyStudyStats, PlaybackState, RevisionItem } from '../../types';
+import { AudioItem, DailyStudyStats, PlaybackState, RevisionItem, UserSettings } from '../../types';
 
 describe('One UI Upgraded Views: Mobile Data Meter, Cache Monitor, Compact TrackRow, Analytics & Audio FX', () => {
   const sampleAudio: AudioItem = {
@@ -54,8 +56,91 @@ describe('One UI Upgraded Views: Mobile Data Meter, Cache Monitor, Compact Track
     expect(html).toContain('Cache Saved');
     expect(html).toContain('Wi-Fi Total');
     expect(html).toContain('Wi-Fi Saver');
+    expect(html).toContain('Cycle since');
     expect(html).toContain('whitespace-nowrap');
     expect(html).toContain('divide-x');
+  });
+
+  it('MobileDataMeterButton renders compact header pill and LibraryTab omits full meter card on Home', () => {
+    const compactHtml = renderToString(
+      <MobileDataMeterButton
+        usage={{
+          cellularRxBytes: 4_500_000,
+          cellularTxBytes: 500_000,
+          wifiRxBytes: 24_000_000,
+          wifiTxBytes: 1_000_000,
+          cacheSavedBytes: 48_000_000,
+          cycleStartedAt: '2026-11-01T00:00:00.000Z',
+          isMetered: true,
+          networkType: 'cellular',
+          nativeSupported: true,
+        }}
+        wifiOnlyEnabled={true}
+        onClick={vi.fn()}
+      />
+    );
+
+    expect(compactHtml).toContain('data-testid="mobile-data-meter-compact-btn"');
+    expect(compactHtml).toContain('Data Meter');
+    expect(compactHtml).toContain('4.77 MB');
+    expect(compactHtml).toContain('saved');
+    expect(compactHtml).toContain('Open full meter in Settings');
+
+    const settings: UserSettings = {
+      daily_listening_goal_minutes: 30,
+      default_playback_speed: 1.0,
+      auto_rewind_seconds: 5,
+      cache_limit_mb: 250,
+      theme_mode: 'light',
+      offline_sync_wifi_only: true,
+    };
+
+    const homeHtml = renderToString(
+      <LibraryTab
+        audioItems={[sampleAudio]}
+        subjects={[]}
+        userSettings={settings}
+        onPlayAudio={vi.fn()}
+        onToggleFavorite={vi.fn()}
+        onToggleOffline={vi.fn()}
+        onGoToRecord={vi.fn()}
+      />
+    );
+
+    expect(homeHtml).toContain('data-testid="mobile-data-meter-compact-btn"');
+    expect(homeHtml).toContain('Data Meter');
+    expect(homeHtml).toContain('Wi-Fi Sync');
+    expect(homeHtml).toContain('grid-cols-2');
+    expect(homeHtml).toContain('aria-label="Account and Settings"');
+    expect(homeHtml).not.toContain('data-testid="mobile-data-meter-card"');
+    expect(homeHtml).not.toContain('Cellular Used');
+
+    const profileHtml = renderToString(
+      <ProfileTab
+        userSettings={settings}
+        storageInfo={{
+          cachedAudioBytes: 0,
+          explicitDownloadsBytes: 0,
+          metadataDbBytes: 0,
+          pendingSyncCount: 0,
+        }}
+        audioItems={[sampleAudio]}
+        revisionItems={[]}
+        dailyStats={[]}
+        isDriveConnected={true}
+        onUpdateSettings={vi.fn()}
+        onConnectDrive={vi.fn()}
+        onDisconnectDrive={vi.fn()}
+        onClearCache={vi.fn()}
+      />
+    );
+
+    expect(profileHtml).toContain('data-testid="mobile-data-meter-card"');
+    expect(profileHtml).toContain('Mobile Data Meter');
+    expect(profileHtml).toContain('Cellular Used');
+    expect(profileHtml).toContain('Cache Saved');
+    expect(profileHtml).toContain('Wi-Fi Total');
+    expect(profileHtml).not.toContain('Show Mobile Data Meter on Home');
   });
 
   it('CacheMonitorCard warns at high cache pressure and highlights low-RAM protection', () => {

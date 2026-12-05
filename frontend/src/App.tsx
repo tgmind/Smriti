@@ -156,6 +156,10 @@ const persistAudioItems = (items: AudioItem[]) => {
 
 export const App: React.FC = () => {
   const [currentTab, setCurrentTab] = useState<TabType>('library');
+  const [profileFocusState, setProfileFocusState] = useState<{ section: 'data-meter' | null; key: number }>({
+    section: null,
+    key: 0,
+  });
 
   // Remove any leftover legacy Guest Mode state on boot
   useEffect(() => {
@@ -1945,6 +1949,7 @@ export const App: React.FC = () => {
   const [forceResetLibraryRootKey, setForceResetLibraryRootKey] = useState<number>(0);
 
   const handleSelectTab = useCallback((tab: TabType) => {
+    setProfileFocusState((prev) => (prev.section ? { section: null, key: prev.key } : prev));
     if (tab === 'library' || tab === 'home') {
       setSelectedSubjectForLibrary(null);
       setForceResetLibraryRootKey(k => k + 1);
@@ -2471,7 +2476,11 @@ export const App: React.FC = () => {
     return runAudioDeletionInBackground(taskId, itemToDelete, nextAudioItems);
   };
 
-  const handleNavigateToAccount = () => {
+  const handleNavigateToAccount = (section: 'data-meter' | null = null) => {
+    setProfileFocusState((prev) => ({
+      section,
+      key: section ? prev.key + 1 : prev.key,
+    }));
     setCurrentTab('profile');
   };
 
@@ -2633,7 +2642,8 @@ export const App: React.FC = () => {
                 onToggleFavorite={handleToggleFavorite}
                 onToggleOffline={handleToggleOffline}
                 onGoToRecord={() => setCurrentTab('record')}
-                onNavigateToAccount={handleNavigateToAccount}
+                onNavigateToAccount={() => handleNavigateToAccount()}
+                onOpenMobileDataMeter={() => handleNavigateToAccount('data-meter')}
                 onCreateSubject={handleCreateSubject}
                 onRenameSubject={handleRenameSubject}
                 onCopySubject={handleCopySubject}
@@ -2719,6 +2729,8 @@ export const App: React.FC = () => {
                 dailyStats={dailyStats}
                 isDriveConnected={isDriveConnected}
                 isSyncingDrive={isSyncingDrive}
+                focusSection={profileFocusState.section}
+                focusTriggerKey={profileFocusState.key}
                 onUpdateSettings={handleUpdateSettings}
                 onConnectDrive={handleConnectDrive}
                 onDisconnectDrive={handleDisconnectDrive}

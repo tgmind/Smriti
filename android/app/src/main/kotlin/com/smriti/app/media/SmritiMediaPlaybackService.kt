@@ -76,9 +76,11 @@ class SmritiMediaPlaybackService : MediaSessionService() {
         var currentLoudnessBoost: Boolean = false
 
         fun setAbLoop(enabled: Boolean, startMs: Long, endMs: Long) {
-            abLoopEnabled = enabled
-            abLoopStartMs = startMs
-            abLoopEndMs = endMs
+            val safeStart = maxOf(0L, startMs)
+            val validRange = enabled && endMs > safeStart
+            abLoopEnabled = validRange
+            abLoopStartMs = safeStart
+            abLoopEndMs = if (validRange) endMs else 0L
         }
 
         fun applyAudioEffects(eqPreset: String, skipSilence: Boolean, loudnessBoost: Boolean) {

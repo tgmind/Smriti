@@ -71,7 +71,8 @@ export const SyncModePill: React.FC<SyncModePillProps> = ({ className, onToggle 
 
   // Visual styling configurations
   let containerStyles = '';
-  let dotElement: React.ReactNode = null;
+  let iconWrapStyles = '';
+  let dotColor = '';
   let iconElement: React.ReactNode = null;
   let title = '';
   let subtitle = '';
@@ -84,11 +85,8 @@ export const SyncModePill: React.FC<SyncModePillProps> = ({ className, onToggle 
     case 'wifi_active':
       containerStyles =
         'border-emerald-200/90 bg-emerald-50/90 hover:bg-emerald-100/90 text-emerald-950 dark:border-emerald-500/30 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 dark:text-emerald-100';
-      dotElement = (
-        <span className="relative flex h-2 w-2 shrink-0">
-          <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-600 dark:bg-emerald-400"></span>
-        </span>
-      );
+      iconWrapStyles = 'bg-emerald-500/15 dark:bg-emerald-500/20';
+      dotColor = 'bg-emerald-600 dark:bg-emerald-400';
       iconElement = isSyncing ? (
         <Loader2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 animate-spin shrink-0" />
       ) : (
@@ -107,11 +105,8 @@ export const SyncModePill: React.FC<SyncModePillProps> = ({ className, onToggle 
     case 'cellular_paused':
       containerStyles =
         'border-amber-300/90 bg-amber-50/95 hover:bg-amber-100/90 text-amber-950 dark:border-amber-500/35 dark:bg-amber-950/60 dark:hover:bg-amber-900/60 dark:text-amber-100';
-      dotElement = (
-        <span className="relative flex h-2 w-2 shrink-0">
-          <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
-        </span>
-      );
+      iconWrapStyles = 'bg-amber-500/15 dark:bg-amber-500/20';
+      dotColor = 'bg-amber-500';
       iconElement = <PauseCircle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" strokeWidth={2.2} />;
       title = 'Sync Paused';
       subtitle = 'Mobile data active';
@@ -124,11 +119,8 @@ export const SyncModePill: React.FC<SyncModePillProps> = ({ className, onToggle 
     case 'unrestricted':
       containerStyles =
         'border-sky-200/90 bg-sky-50/90 hover:bg-sky-100/90 text-sky-950 dark:border-sky-500/30 dark:bg-sky-950/60 dark:hover:bg-sky-900/60 dark:text-sky-100';
-      dotElement = (
-        <span className="relative flex h-2 w-2 shrink-0">
-          <span className="relative inline-flex rounded-full h-2 w-2 bg-sky-600 dark:bg-sky-400"></span>
-        </span>
-      );
+      iconWrapStyles = 'bg-sky-500/15 dark:bg-sky-500/20';
+      dotColor = 'bg-sky-600 dark:bg-sky-400';
       iconElement = isSyncing ? (
         <Loader2 className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 animate-spin shrink-0" />
       ) : (
@@ -147,11 +139,8 @@ export const SyncModePill: React.FC<SyncModePillProps> = ({ className, onToggle 
     case 'offline':
       containerStyles =
         'border-slate-200/90 bg-slate-100/90 hover:bg-slate-200/80 text-slate-700 dark:border-[var(--smriti-border)] dark:bg-[var(--smriti-surface-subtle)] dark:hover:bg-[var(--smriti-surface)] dark:text-[var(--smriti-ink)]';
-      dotElement = (
-        <span className="relative flex h-2 w-2 shrink-0">
-          <span className="relative inline-flex rounded-full h-2 w-2 bg-slate-400"></span>
-        </span>
-      );
+      iconWrapStyles = 'bg-slate-200/80 dark:bg-[var(--smriti-surface)]';
+      dotColor = 'bg-slate-400';
       iconElement = <CloudOff className="w-3.5 h-3.5 text-slate-500 dark:text-[var(--smriti-ink-muted)] shrink-0" strokeWidth={2.2} />;
       title = 'Offline';
       subtitle = 'Queued for Drive';
@@ -173,19 +162,21 @@ export const SyncModePill: React.FC<SyncModePillProps> = ({ className, onToggle 
           handleToggle();
         }
       }}
-      className={`group inline-flex items-center gap-2 rounded-full border px-3 py-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] cursor-pointer select-none transition-micro active:scale-[0.97] ${containerStyles} ${className || ''}`}
+      className={`group inline-flex items-center justify-between gap-2 rounded-full border px-2.5 sm:px-3 py-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] cursor-pointer select-none transition-micro active:scale-[0.98] ${containerStyles} ${className || ''}`}
       title={tooltip}
       aria-label={ariaLabel}
     >
-      <div className="flex items-center gap-1.5 shrink-0">
-        {dotElement}
-        {iconElement}
+      <div className="flex items-center gap-2 min-w-0">
+        <span className={`relative size-6 sm:size-7 rounded-full flex items-center justify-center shrink-0 ${iconWrapStyles}`}>
+          {iconElement}
+          <span className={`absolute -bottom-0.5 -right-0.5 size-2 rounded-full ring-2 ring-white/90 dark:ring-[var(--smriti-surface)] ${dotColor}`} />
+        </span>
+        <div className="flex flex-col text-left leading-none min-w-0">
+          <span className="text-[11px] font-bold tracking-tight whitespace-nowrap">{title}</span>
+          <span className={`text-[9.5px] mt-0.5 truncate ${subtitleStyles}`}>{subtitle}</span>
+        </div>
       </div>
-      <div className="flex flex-col text-left leading-none min-w-0 pr-0.5">
-        <span className="text-[11px] font-bold tracking-tight truncate">{title}</span>
-        <span className={`text-[9.5px] mt-0.5 truncate ${subtitleStyles}`}>{subtitle}</span>
-      </div>
-      <ChevronRight className={`w-3 h-3 shrink-0 transition-transform group-hover:translate-x-0.5 ${chevronColor}`} />
+      <ChevronRight className={`w-3.5 h-3.5 shrink-0 transition-transform group-hover:translate-x-0.5 ${chevronColor}`} />
     </div>
   );
 };

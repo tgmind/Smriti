@@ -151,5 +151,11 @@ describe('ProfileTab UI Component', () => {
     expect(html).toContain('20.0');
     expect(html).toContain('MB pinned offline');
     expect(html).toContain('Clear');
+    expect(html).toContain('Network &amp; Mobile Data');
+    expect(html).toContain('Storage &amp; Cache');
+    expect(html).toContain('Appearance &amp; Focus');
+    expect(html).toContain('Export &amp; Backup');
+    expect(html).toContain('data-testid="mobile-data-meter-card"');
+    expect(html).not.toContain('Wi-Fi Saver');
   });
 });

@@ -44,7 +44,8 @@ import {
   Copy,
   Edit3,
   FolderInput,
-  Share2
+  Share2,
+  Settings
 } from 'lucide-react';
 import { SyncModePill } from './ui/SyncModePill';
 import { bridge } from '../services/bridge';
@@ -81,7 +82,7 @@ import {
 import { AudioTrimmer } from './AudioTrimmer';
 import { PlayCountInstrument } from './ui/PlayCountInstrument';
 import { TrackRow } from './ui/TrackRow';
-import { MobileDataMeterCard } from './ui/MobileDataMeterCard';
+import { MobileDataMeterButton } from './ui/MobileDataMeterCard';
 import { useMobileDataMeter } from '../hooks/useMobileDataMeter';
 import { trimAudioBlob, cutMiddleAudioBlob } from '../services/audioTrimmerEngine';
 import { blobUrlRegistry } from '../services/blobUrlRegistry';
@@ -119,6 +120,7 @@ export interface LibraryTabProps {
   userSettings?: UserSettings;
   onUpdateSettings?: (settings: Partial<UserSettings>) => void;
   onNavigateToAccount?: () => void;
+  onOpenMobileDataMeter?: () => void;
   onRenameSubject?: (subjectId: string, newName: string) => Promise<void> | void;
   onCopySubject?: (subjectId: string) => Promise<void> | void;
   onRenameAudio?: (audioId: string, newTitle: string) => Promise<void> | void;
@@ -266,6 +268,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
   userSettings,
   onUpdateSettings,
   onNavigateToAccount,
+  onOpenMobileDataMeter,
   onRenameSubject,
   onCopySubject,
   onRenameAudio,
@@ -2702,51 +2705,75 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
     <div className="space-y-4 pb-28 pt-3 px-4 max-w-md mx-auto animate-in">
       {/* 1. Header & User Identity Bar */}
       <div className="space-y-3 pt-1">
-        {/* Row 1: Profile & Greeting with Wi-Fi Sync Pill */}
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
+        {/* Row 1: Undisturbed Profile & Greeting Bar */}
+        <div className="flex items-center justify-between gap-3">
+          <div
+            className="flex items-center gap-3 min-w-0 flex-1 cursor-pointer group"
+            onClick={onNavigateToAccount}
+            title="View Account Profile & Settings"
+          >
             {/* Medallion Avatar with Status Indicator */}
-            <div className="relative size-10 sm:size-11 rounded-full bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border-strong)] text-[var(--smriti-brand)] flex items-center justify-center font-bold text-sm shadow-2xs hover:scale-105 active:scale-95 transition-all cursor-pointer group shrink-0"
-              onClick={onNavigateToAccount}
-              title="View Account Profile & Settings"
-            >
+            <div className="relative size-10 sm:size-11 rounded-full bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border-strong)] text-[var(--smriti-brand)] flex items-center justify-center font-bold text-sm shadow-2xs group-hover:scale-105 group-active:scale-95 transition-all shrink-0">
               <span>स्म</span>
               <span className="absolute bottom-0 right-0 size-2.5 sm:size-3 rounded-full bg-[var(--smriti-emerald)] border-2 border-[var(--smriti-canvas)]" />
             </div>
 
-            {/* Greeting & Vault Status */}
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs font-semibold text-[var(--smriti-ink-muted)] tracking-normal block leading-tight truncate">
-                  {(() => {
-                    const hour = new Date().getHours();
-                    if (hour < 12) return 'Good morning';
-                    if (hour < 17) return 'Good afternoon';
-                    return 'Good evening';
-                  })()}
-                </span>
-              </div>
-              <h1 className="text-sm sm:text-base font-extrabold text-[var(--smriti-ink)] tracking-tight leading-tight flex items-center gap-1.5 mt-0.5 truncate">
-                <span className="truncate">{`Hi, ${userSettings?.display_name || googleDriveService.getUserProfile()?.name || 'Scholar'}`}</span>
+            {/* Full Greeting & Scholar Name (Zero Clipping) */}
+            <div className="min-w-0 flex-1">
+              <span className="text-xs font-semibold text-[var(--smriti-ink-muted)] tracking-normal block leading-tight">
+                {(() => {
+                  const hour = new Date().getHours();
+                  if (hour < 12) return 'Good morning';
+                  if (hour < 17) return 'Good afternoon';
+                  return 'Good evening';
+                })()}
+              </span>
+              <h1 className="text-[15px] sm:text-base font-extrabold text-[var(--smriti-ink)] tracking-tight leading-tight mt-0.5 break-words">
+                {`Hi, ${userSettings?.display_name || googleDriveService.getUserProfile()?.name || 'Scholar'}`}
               </h1>
             </div>
           </div>
 
-          {/* Right: Self-Aware Live Sync Mode Pill */}
-          <div className="shrink-0 flex items-center">
-            <SyncModePill
-              onToggle={(nextWifiOnly) => {
-                if (onUpdateSettings) {
-                  onUpdateSettings({ offline_sync_wifi_only: nextWifiOnly });
-                }
-              }}
-            />
-          </div>
+          {/* Right: Clean Settings Shortcut */}
+          <button
+            type="button"
+            onClick={onNavigateToAccount}
+            aria-label="Account and Settings"
+            title="Account & Settings"
+            className="size-9 rounded-full bg-[var(--smriti-surface-subtle)] hover:bg-[var(--smriti-surface)] border border-[var(--smriti-border)] text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-ink)] flex items-center justify-center shrink-0 transition-micro active:scale-95 cursor-pointer"
+          >
+            <Settings size={16} strokeWidth={2} />
+          </button>
         </div>
 
-        {/* Row 2: One UI Viewing Area Headline & Vault Capacity Badge */}
-        <div className="pt-1 flex items-end justify-between gap-2">
-          <div>
+        {/* Row 2: Paired Connectivity & Sync Control Bar (Equal-Width Twin Pills) */}
+        <div className="grid grid-cols-2 gap-2">
+          <MobileDataMeterButton
+            className="w-full"
+            usage={mobileDataMeter.usage}
+            wifiOnlyEnabled={userSettings?.offline_sync_wifi_only ?? true}
+            onClick={() => {
+              bridge.triggerHaptic('light');
+              if (onOpenMobileDataMeter) {
+                onOpenMobileDataMeter();
+              } else {
+                onNavigateToAccount?.();
+              }
+            }}
+          />
+          <SyncModePill
+            className="w-full"
+            onToggle={(nextWifiOnly) => {
+              if (onUpdateSettings) {
+                onUpdateSettings({ offline_sync_wifi_only: nextWifiOnly });
+              }
+            }}
+          />
+        </div>
+
+        {/* Row 3: One UI Viewing Area Headline & Vault Capacity Badge */}
+        <div className="pt-0.5 flex items-end justify-between gap-2">
+          <div className="min-w-0">
             <h2 className="text-[26px] font-extrabold text-[var(--smriti-ink)] tracking-tight leading-tight">
               Smriti Library
             </h2>
@@ -2900,19 +2927,6 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
           </div>
         </button>
       </div>
-
-      {/* 2B. Live Mobile Data Usage Meter on Home Page */}
-      {userSettings?.show_mobile_data_meter !== false && (
-        <MobileDataMeterCard
-          usage={mobileDataMeter.usage}
-          wifiOnlyEnabled={userSettings?.offline_sync_wifi_only ?? true}
-          onToggleWifiOnly={(wifiOnly) => {
-            onUpdateSettings?.({ offline_sync_wifi_only: wifiOnly });
-          }}
-          onResetCycle={mobileDataMeter.resetCycle}
-          compact
-        />
-      )}
 
       {/* 3. Direct Subject Folders Section (Luminous Pinkish-Rose Container + Crisp White Folder Cards) */}
       <div className="smriti-folders-panel rounded-3xl p-4 transition-colors space-y-3.5">

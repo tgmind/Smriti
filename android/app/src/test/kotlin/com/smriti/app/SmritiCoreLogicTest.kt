@@ -96,13 +96,20 @@ class SmritiCoreLogicTest {
             kotlin.math.abs(quietOut[500].toInt()) < 80
         )
 
-        // 2. Loud voice + extreme clipping spike (> 0.99 FS) should open gate & soft-limit below full scale
-        val loudBuffer = ShortArray(1024) { 32700 }
+        // 2. Loud voice-band signal (1 kHz sine) + extreme peak (> 0.99 FS) should open gate & soft-limit below full scale
+        val loudBuffer = ShortArray(1024) { i ->
+            (32700.0 * kotlin.math.sin(2.0 * kotlin.math.PI * 1000.0 * i / 44100.0)).toInt().toShort()
+        }
         val amp = processor.processInPlace(loudBuffer, loudBuffer.size)
-        assertTrue("Loud input should yield high normalized amplitude", amp >= 50)
+        val postPeak = loudBuffer.maxOf { kotlin.math.abs(it.toInt()) }
+        assertTrue("Loud input should yield high normalized amplitude (was $amp)", amp >= 50)
         assertTrue(
-            "Soft limiter must keep hot samples cleanly below +/- 30500",
-            kotlin.math.abs(loudBuffer[500].toInt()) <= 30500
+            "Soft limiter must keep hot samples cleanly below +/- 30500 (peak was $postPeak)",
+            postPeak <= 30500
+        )
+        assertTrue(
+            "Loud voice should remain audible after limiting (peak was $postPeak)",
+            postPeak >= 18000
         )
     }
 }
