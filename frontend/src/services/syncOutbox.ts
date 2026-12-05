@@ -10,7 +10,12 @@ export type OutboxMutationType =
   | 'MOVE_ITEM'
   | 'DELETE_ITEM'
   | 'UPSERT_REVISION'
-  | 'SYNC_CATALOG';
+  | 'SYNC_CATALOG'
+  | 'TOGGLE_FAVORITE'
+  | 'BOOKMARKS_UPDATE'
+  | 'SETTINGS_UPDATE'
+  | 'UPSERT_SUBJECT'
+  | 'DELETE_SUBJECT';
 
 export interface OutboxItem<T = any> {
   id: string;
@@ -163,7 +168,7 @@ class SyncOutboxService {
 
     let filtered = existing;
 
-    // Coalesce contradictory transitions on same entityKey for same user
+    // Coalesce contradictory / redundant transitions on same entityKey for same user
     if (params.entityKey) {
       if (params.type === 'DELETE_ITEM') {
         filtered = existing.filter(
@@ -171,11 +176,34 @@ class SyncOutboxService {
             !(
               item.expectedUserId === params.expectedUserId &&
               item.entityKey === params.entityKey &&
-              (item.type === 'RENAME_ITEM' || item.type === 'MOVE_ITEM') &&
+              (item.type === 'RENAME_ITEM' ||
+                item.type === 'MOVE_ITEM' ||
+                item.type === 'TOGGLE_FAVORITE' ||
+                item.type === 'BOOKMARKS_UPDATE' ||
+                item.type === 'SYNC_CATALOG') &&
               !item.deadLettered
             )
         );
-      } else if (params.type === 'RENAME_ITEM' || params.type === 'MOVE_ITEM' || params.type === 'UPSERT_REVISION') {
+      } else if (params.type === 'DELETE_SUBJECT') {
+        filtered = existing.filter(
+          (item) =>
+            !(
+              item.expectedUserId === params.expectedUserId &&
+              item.entityKey === params.entityKey &&
+              item.type === 'UPSERT_SUBJECT' &&
+              !item.deadLettered
+            )
+        );
+      } else if (
+        params.type === 'RENAME_ITEM' ||
+        params.type === 'MOVE_ITEM' ||
+        params.type === 'UPSERT_REVISION' ||
+        params.type === 'TOGGLE_FAVORITE' ||
+        params.type === 'BOOKMARKS_UPDATE' ||
+        params.type === 'SETTINGS_UPDATE' ||
+        params.type === 'UPSERT_SUBJECT' ||
+        params.type === 'SYNC_CATALOG'
+      ) {
         filtered = existing.filter(
           (item) =>
             !(
@@ -188,7 +216,7 @@ class SyncOutboxService {
       }
     }
 
-    // Also deduplicate exact PLAYBACK_EVENT id
+    // Also deduplicate exact PLAYBACK_EVENT / id
     filtered = filtered.filter((item) => item.id !== id);
 
     const nextItem: OutboxItem<T> = {
@@ -275,6 +303,99 @@ class SyncOutboxService {
       this.emitChange();
 
       const remaining = updated.filter((i) => i.expectedUserId === activeUserId && !i.deadLettered).length + newlyAdded.length;
+      return { processed, failed, remaining };
+    } finally {
+      this.isFlushing = false;
+    }
+  }
+
+  /**
+   * Migrates pre-login / fallback 'local' mutations into the signed-in user's queue cleanly.
+   */
+  public async adoptLocalMutations(targetUserId: string): Promise<number> {
+    if (!targetUserId || targetUserId === 'local') return 0;
+    const all = await this.listAll();
+    let adopted = 0;
+    const migrated = all.map((item) => {
+      if (item.expectedUserId === 'local') {
+        adopted++;
+        return { ...item, expectedUserId: targetUserId };
+      }
+      return item;
+    });
+    if (adopted > 0) {
+      await this.putAll(migrated);
+      this.emitChange();
+    }
+    return adopted;
+  }
+
+  /**
+   * Drains all eligible mutations for `activeUserId` in a single batch call to minimize server RPCs.
+   */
+  public async flushBatch(
+    activeUserId: string,
+    batchProcessor: (items: OutboxItem[]) => Promise<void>
+  ): Promise<{ processed: number; failed: number; remaining: number }> {
+    if (this.isFlushing || !activeUserId) {
+      const rem = await this.getPendingCount(activeUserId);
+      return { processed: 0, failed: 0, remaining: rem };
+    }
+
+    this.isFlushing = true;
+    try {
+      const now = Date.now();
+      const all = await this.listAll();
+      const eligible: OutboxItem[] = [];
+      const untouched: OutboxItem[] = [];
+
+      for (const item of all) {
+        if (item.expectedUserId === activeUserId && !item.deadLettered && item.nextRetryAt <= now) {
+          eligible.push(item);
+        } else {
+          untouched.push(item);
+        }
+      }
+
+      if (eligible.length === 0) {
+        const rem = untouched.filter((i) => i.expectedUserId === activeUserId && !i.deadLettered).length;
+        return { processed: 0, failed: 0, remaining: rem };
+      }
+
+      let processed = 0;
+      let failed = 0;
+      let failedUpdated: OutboxItem[] = [];
+
+      try {
+        await batchProcessor(eligible);
+        processed = eligible.length;
+      } catch (err: any) {
+        failed = eligible.length;
+        const msg = err?.message || String(err);
+        failedUpdated = eligible.map((item) => {
+          const attempts = item.attempts + 1;
+          const deadLettered = attempts >= OUTBOX_MAX_ATTEMPTS;
+          const backoffMs = Math.min(300_000, Math.pow(2, Math.min(attempts, 8)) * 1000);
+          return {
+            ...item,
+            attempts,
+            deadLettered,
+            nextRetryAt: now + backoffMs,
+            lastError: msg,
+          };
+        });
+      }
+
+      const latestAll = await this.listAll();
+      const originalIds = new Set(all.map((i) => i.id));
+      const newlyAdded = latestAll.filter((i) => !originalIds.has(i.id));
+
+      const nextList = [...untouched, ...failedUpdated, ...newlyAdded];
+      await this.putAll(nextList);
+      this.emitChange();
+
+      const remaining =
+        nextList.filter((i) => i.expectedUserId === activeUserId && !i.deadLettered).length;
       return { processed, failed, remaining };
     } finally {
       this.isFlushing = false;

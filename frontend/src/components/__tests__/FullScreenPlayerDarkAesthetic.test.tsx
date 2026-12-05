@@ -107,7 +107,7 @@ describe('FullScreenPlayer Dark Aesthetic & Tactile Haptic Architecture', () => 
     expect(hapticSpy).toHaveBeenCalledWith('light');
   });
 
-  it('renders Sacred Mandala & Play Count Sanctuary inside the 300x250 player_cover slot when ads are not yet linked', () => {
+  it('renders Sacred Mandala cover artwork without developer placeholder text or duplicate telemetry in player mode', () => {
     const html = renderToString(
       <FullScreenPlayer
         playbackState={mockPlaybackState}
@@ -125,9 +125,16 @@ describe('FullScreenPlayer Dark Aesthetic & Tactile Haptic Architecture', () => 
     );
 
     expect(html).toContain('data-ad-placement="player_cover"');
-    expect(html).toContain('300×250 Ready');
+    expect(html).toContain('data-ad-size="300x250"');
+    expect(html).not.toContain('300×250 Ready');
+    expect(html).not.toContain('STUDY FOCUS · COVER AD SPACE');
     expect(html).toContain('animate-spin-slow');
     expect(html).not.toContain('animate-disc-pulse');
+
+    // Subject ('Chemistry') appears only once in the header ('PLAYING FROM') — not duplicated in cover or metadata pills
+    const chemistryMatches = html.match(/Chemistry/g) || [];
+    expect(chemistryMatches.length).toBe(1);
+    expect(html).not.toContain('Verified Play');
   });
 
   it('renders playlists and queue in the empty area in a black-white-modern slaty grey colour theme', () => {
@@ -218,6 +225,10 @@ describe('FullScreenPlayer Dark Aesthetic & Tactile Haptic Architecture', () => 
     expect(queueHtml).toContain('Chemistry');
     expect(queueHtml).toContain('All Notes');
     expect(queueHtml).toContain('Favorites');
+
+    // Verify Queue occupies full body space without Hero PlayCount / Scrubber clutter beneath it
+    expect(queueHtml).not.toContain('data-testid="play-count-hero"');
+    expect(queueHtml).not.toContain('aria-label="Audio scrubber"');
 
     // Verify Tracks rendered
     expect(queueHtml).toContain('Teri ummeed');

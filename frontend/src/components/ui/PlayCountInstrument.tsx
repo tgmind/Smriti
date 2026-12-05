@@ -71,28 +71,22 @@ export const PlayCountInstrument: React.FC<PlayCountInstrumentProps> = ({
     return (
       <div
         data-testid="play-count-card"
-        className={`flex flex-col items-center shrink-0 gap-1 min-w-[56px] ${
+        className={`inline-flex items-center shrink-0 ${
           celebrating ? 'animate-playcount-celebrate' : ''
         } ${className}`}
         title={`${safeCount} verified plays · ${milestone.vedicStage} (${theme.label})`}
       >
-        <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border border-[var(--smriti-border)]/90 bg-[var(--smriti-surface)]">
+        <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-[var(--smriti-border)]/90 bg-[var(--smriti-surface)]">
           <span
             className="size-1.5 rounded-full shrink-0"
             style={{ backgroundColor: theme.hex }}
           />
           <span
-            className="text-[11px] font-semibold tabular-nums leading-tight whitespace-nowrap"
+            className="text-[10.5px] font-bold tabular-nums leading-tight whitespace-nowrap"
             style={{ color: theme.hex }}
           >
             {safeCount}×
           </span>
-        </div>
-        <div className="w-12 h-[2px] rounded-full bg-[var(--smriti-surface-subtle)] overflow-hidden">
-          <div
-            className="h-full rounded-full transition-all duration-300"
-            style={{ width: `${tierFillPct}%`, backgroundColor: theme.hex }}
-          />
         </div>
       </div>
     );
@@ -107,50 +101,48 @@ export const PlayCountInstrument: React.FC<PlayCountInstrumentProps> = ({
   return (
     <div
       data-testid="play-count-hero"
-      className={`rounded-2xl border border-[var(--smriti-border)] bg-[var(--smriti-surface-tint)] px-3.5 py-2.5 flex items-center justify-between gap-3 transition-all ${
+      className={`rounded-xl border border-[var(--smriti-border)] bg-[var(--smriti-surface-tint)] px-3 py-2 flex items-center justify-between gap-2.5 transition-all ${
         celebrating ? 'animate-playcount-celebrate' : ''
       } ${className}`}
     >
-      <div className="flex items-center gap-3 min-w-0">
-        <div
-          className="px-2.5 py-1.5 rounded-xl border border-[var(--smriti-border)] bg-[var(--smriti-surface)] flex flex-col items-center justify-center shrink-0 min-w-[54px]"
-        >
+      <div className="flex items-center gap-2.5 min-w-0">
+        <div className="px-2 py-1 rounded-lg border border-[var(--smriti-border)] bg-[var(--smriti-surface)] flex items-baseline gap-1 shrink-0">
           <span
-            className="font-mono text-xl font-extrabold tabular-nums leading-none"
+            className="font-mono text-base font-extrabold tabular-nums leading-none"
             style={{ color: theme.hex }}
           >
             {safeCount}
           </span>
-          <span className="text-[9px] font-semibold uppercase tracking-wider text-[var(--smriti-ink-muted)] mt-0.5">
-            Plays
+          <span className="text-[9px] font-semibold uppercase tracking-wider text-[var(--smriti-ink-muted)]">
+            {safeCount === 1 ? 'Play' : 'Plays'}
           </span>
         </div>
 
         <div className="min-w-0 flex flex-col gap-0.5">
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1">
             <span
-              className="inline-flex items-center gap-1 text-xs font-bold"
+              className="inline-flex items-center gap-1 text-[11px] font-bold leading-tight"
               style={{ color: theme.hex }}
             >
               <span
-                className="size-1.5 rounded-full"
+                className="size-1.5 rounded-full shrink-0"
                 style={{ backgroundColor: theme.hex }}
               />
               {milestone.vedicStage}
             </span>
-            <span className="text-[11px] font-medium text-[var(--smriti-ink-muted)]">
+            <span className="text-[10.5px] font-medium text-[var(--smriti-ink-muted)] leading-tight">
               · {theme.label}
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
-            <div className="w-24 sm:w-32 h-1.5 rounded-full bg-[var(--smriti-surface-subtle)] overflow-hidden">
+          <div className="flex items-center gap-1.5">
+            <div className="w-20 sm:w-28 h-1 rounded-full bg-[var(--smriti-surface-subtle)] overflow-hidden">
               <div
                 className="h-full rounded-full transition-all duration-300"
                 style={{ width: `${tierFillPct}%`, backgroundColor: theme.hex }}
               />
             </div>
-            <span className="text-[10px] font-mono tabular-nums text-[var(--smriti-ink-muted)]">
+            <span className="text-[9.5px] font-mono tabular-nums text-[var(--smriti-ink-muted)]">
               {safeCount > 70 ? 'Siddha' : `${safeCount}/${milestone.target}`}
             </span>
           </div>
@@ -158,11 +150,11 @@ export const PlayCountInstrument: React.FC<PlayCountInstrumentProps> = ({
       </div>
 
       {creditPct !== null && (
-        <div className="flex flex-col items-end shrink-0 text-right">
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--smriti-ink-muted)]">
-            {creditPct >= 100 ? 'Play Credited' : 'Session Credit'}
+        <div className="flex items-center gap-1.5 shrink-0 px-2 py-1 rounded-lg bg-[var(--smriti-surface)] border border-[var(--smriti-border)]">
+          <span className="text-[9.5px] font-semibold uppercase tracking-wider text-[var(--smriti-ink-muted)]">
+            {creditPct >= 100 ? 'Credited' : 'Credit'}
           </span>
-          <span className="font-mono text-xs font-bold tabular-nums text-[var(--smriti-saffron)]">
+          <span className="font-mono text-[11px] font-bold tabular-nums text-[var(--smriti-saffron)]">
             {creditPct}%
           </span>
         </div>

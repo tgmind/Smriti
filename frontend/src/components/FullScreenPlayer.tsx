@@ -375,7 +375,7 @@ export const FullScreenPlayer: React.FC<FullScreenPlayerProps> = ({
               bridge.triggerHaptic('light');
               setViewMode('player');
             }}
-            className="w-12 h-1.5 rounded-full bg-[var(--smriti-border-strong)] hover:bg-[var(--smriti-ink-muted)] cursor-pointer transition-all mb-2 -mt-0.5"
+            className="w-12 h-1.5 rounded-full bg-[var(--smriti-border-strong)] hover:bg-[var(--smriti-ink-muted)] cursor-pointer transition-all mb-1.5 -mt-0.5"
             role="button"
             tabIndex={0}
             onKeyDown={(e) => {
@@ -386,7 +386,7 @@ export const FullScreenPlayer: React.FC<FullScreenPlayerProps> = ({
           />
         )}
 
-        <div className="flex items-center justify-between gap-2 w-full min-h-[48px]">
+        <div className="flex items-center justify-between gap-2 w-full min-h-[44px]">
           {/* Left: Solid Matte Minimize Trigger */}
           <button
             type="button"
@@ -398,25 +398,33 @@ export const FullScreenPlayer: React.FC<FullScreenPlayerProps> = ({
                 onClose();
               }
             }}
-            className="size-11 rounded-full flex items-center justify-center bg-[var(--smriti-surface)] hover:bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)] text-[var(--smriti-ink)] active:scale-90 transition-micro cursor-pointer shrink-0 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--smriti-saffron)]"
+            className="size-10 rounded-full flex items-center justify-center bg-[var(--smriti-surface)] hover:bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)] text-[var(--smriti-ink)] active:scale-90 transition-micro cursor-pointer shrink-0 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--smriti-saffron)]"
             aria-label={viewMode === 'queue' ? 'Minimize queue' : 'Collapse player'}
             title={viewMode === 'queue' ? 'Minimize Queue to Player' : 'Collapse Player'}
           >
             <ChevronDown
-              size={22}
+              size={20}
               strokeWidth={2.4}
               className="transition-transform duration-200 group-hover:translate-y-0.5"
             />
           </button>
 
-          {/* Center: Wrap-Safe Subject & Queue Header (Zero Clipping) */}
+          {/* Center: Single Authoritative Subject Header (Zero Repetition) */}
           <div className="flex flex-col items-center justify-center text-center px-2 min-w-0 flex-1">
-            <span className="text-[10px] font-mono tracking-widest text-[var(--smriti-ink-muted)] uppercase font-bold">
+            <span className="text-[9.5px] font-mono tracking-widest text-[var(--smriti-ink-muted)] uppercase font-bold">
               {viewMode === 'queue' ? 'Playlists & Queue' : 'PLAYING FROM'}
             </span>
-            <h3 className="text-xs font-bold text-[var(--smriti-ink)] leading-snug line-clamp-2 w-full">
-              {displaySubjectName}
-            </h3>
+            <div className="inline-flex items-center justify-center gap-1.5 min-w-0 max-w-full">
+              <SubjectIcon
+                size={12}
+                strokeWidth={2.4}
+                className="shrink-0"
+                style={{ color: subjectVisual.colorHex }}
+              />
+              <h3 className="text-xs font-bold text-[var(--smriti-ink)] leading-snug line-clamp-2">
+                {displaySubjectName}
+              </h3>
+            </div>
           </div>
 
           {/* Right: Offline Download Status + Study Tools Menu */}
@@ -427,14 +435,14 @@ export const FullScreenPlayer: React.FC<FullScreenPlayerProps> = ({
                 bridge.triggerHaptic('light');
                 onToggleOffline(currentAudio);
               }}
-              className="size-10 rounded-full flex items-center justify-center bg-[var(--smriti-surface)] hover:bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)] text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-ink)] active:scale-90 transition-micro cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--smriti-saffron)]"
+              className="size-9 rounded-full flex items-center justify-center bg-[var(--smriti-surface)] hover:bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)] text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-ink)] active:scale-90 transition-micro cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--smriti-saffron)]"
               title={currentAudio.is_downloaded_offline ? 'Saved Offline' : 'Save for Offline Study'}
               aria-label="Toggle offline download"
             >
               {currentAudio.is_downloaded_offline ? (
-                <CheckCircle2 size={17} className="text-[var(--smriti-emerald)]" />
+                <CheckCircle2 size={16} className="text-[var(--smriti-emerald)]" />
               ) : (
-                <Download size={17} />
+                <Download size={16} />
               )}
             </button>
 
@@ -444,11 +452,11 @@ export const FullScreenPlayer: React.FC<FullScreenPlayerProps> = ({
                 bridge.triggerHaptic('light');
                 setActiveModal('tools');
               }}
-              className="size-10 rounded-full flex items-center justify-center bg-[var(--smriti-surface)] hover:bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)] text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-ink)] active:scale-90 transition-micro cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--smriti-saffron)]"
+              className="size-9 rounded-full flex items-center justify-center bg-[var(--smriti-surface)] hover:bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)] text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-ink)] active:scale-90 transition-micro cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--smriti-saffron)]"
               aria-label="Study tools and options"
               title="Study tools, A-B loop, speed & timer"
             >
-              <MoreHorizontal size={19} />
+              <MoreHorizontal size={18} />
             </button>
           </div>
         </div>
@@ -457,101 +465,100 @@ export const FullScreenPlayer: React.FC<FullScreenPlayerProps> = ({
       {/* Screen Reader Helper for Study Mode */}
       <span className="sr-only">Study Mode</span>
 
-      {/* 2. Main Stage: Dedicated Cover-Art Ad Container (`player_cover`) + Queue Switcher */}
+      {/* 2. Main Stage: Uncluttered Cover Art Stage vs Full-Space Queue Studio */}
       {viewMode === 'player' ? (
-        <section className="flex-1 min-h-0 flex flex-col justify-evenly gap-2 px-5 w-full max-w-md mx-auto z-10 pb-1 pt-1 overflow-y-auto no-scrollbar">
-          {/* Dedicated Cover-Art Ad Space (300×250 Online Ad / Offline Sacred Mandala & Play Count Sanctuary) */}
-          <div className="flex items-center justify-center w-full py-1 shrink-0">
-            <AdSlot
-              placement="player_cover"
-              focusContext={{
-                title: currentAudio.title,
-                subjectName: displaySubjectName,
-                playCount: currentPlayCount,
-                bookmarkCount: bookmarksList.length,
-                keyTerms: currentAudio.key_terms,
-                isPlaying,
-              }}
-            />
-          </div>
-
-          {/* Solid Matte UP NEXT Preview Dock (Unified Warm Parchment & Dark Sanctum Tokens) */}
-          <div
-            onClick={() => {
-              bridge.triggerHaptic('light');
-              setViewMode('queue');
+        <section className="flex-1 min-h-0 flex flex-col items-center justify-center px-5 w-full max-w-md mx-auto z-10 py-1">
+          {/* Dedicated Cover-Art Space (`player_cover`) without repeating Subject or Play Count */}
+          <AdSlot
+            placement="player_cover"
+            showSanctuaryTelemetry={false}
+            focusContext={{
+              title: currentAudio.title,
+              subjectName: displaySubjectName,
+              playCount: currentPlayCount,
+              bookmarkCount: bookmarksList.length,
+              keyTerms: currentAudio.key_terms,
+              isPlaying,
             }}
-            className="w-full shrink-0 bg-[var(--smriti-surface)] hover:bg-[var(--smriti-surface-tint)] border border-[var(--smriti-border)] rounded-2xl p-2.5 cursor-pointer transition-micro group/queuepeek active:scale-[0.99] mb-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--smriti-saffron)]"
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                setViewMode('queue');
-              }
-            }}
-            aria-label="Open queue and playlists"
-          >
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div
-                  className="size-8 rounded-xl border flex items-center justify-center shrink-0 transition-colors"
-                  style={{
-                    backgroundColor: subjectVisual.colorHex + '18',
-                    borderColor: subjectVisual.colorHex + '35',
-                    color: subjectVisual.colorHex,
-                  }}
-                >
-                  <ListMusic size={15} />
-                </div>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--smriti-ink-muted)] font-mono">
-                      {displaySubjectName}
-                    </span>
-                    <span className="text-[9.5px] font-mono font-bold px-1.5 py-0.5 rounded-full bg-[var(--smriti-surface-subtle)] text-[var(--smriti-ink)] border border-[var(--smriti-border)] tabular-nums">
-                      {activeSubjectQueue.length} notes
-                    </span>
-                  </div>
-                  {nextAudio ? (
-                    <p className="text-xs font-semibold text-[var(--smriti-ink)] truncate mt-0.5 group-hover/queuepeek:text-[var(--smriti-saffron)] transition-colors">
-                      Next:{' '}
-                      <span className="font-normal text-[var(--smriti-ink-muted)]">
-                        {nextAudio.title}
-                      </span>
-                    </p>
-                  ) : (
-                    <p className="text-xs text-[var(--smriti-ink-muted)] truncate mt-0.5">
-                      Tap to view all {audioQueue.length} queue notes
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2 shrink-0">
-                {isPlaying && (
-                  <span
-                    className="inline-flex items-end gap-0.5 h-3 w-3 text-[var(--smriti-saffron)] mb-0.5"
-                    aria-hidden="true"
-                  >
-                    <span className="w-0.5 bg-current rounded-full animate-eq-1 h-full" />
-                    <span className="w-0.5 bg-current rounded-full animate-eq-2 h-2/3" />
-                    <span className="w-0.5 bg-current rounded-full animate-eq-3 h-4/5" />
-                  </span>
-                )}
-                <span className="text-[11px] font-semibold text-[var(--smriti-ink)] px-2.5 py-1 rounded-lg bg-[var(--smriti-surface-subtle)] group-hover/queuepeek:border-[var(--smriti-border-strong)] border border-[var(--smriti-border)] transition-colors">
-                  View Queue
-                </span>
-              </div>
-            </div>
-          </div>
+          />
         </section>
       ) : (
-        /* PLAYLISTS & QUEUE STUDIO: Full Warm Parchment & Dark Sanctum Theme */
-        <section className="flex-1 min-h-0 flex flex-col w-full max-w-md mx-auto px-4 z-10 py-1 overflow-hidden">
+        /* PLAYLISTS & QUEUE STUDIO: Full-Height Expansive Queue List (BoomingMusic-Inspired) */
+        <section className="flex-1 min-h-0 flex flex-col w-full max-w-md mx-auto px-4 z-10 pt-1 pb-2 overflow-hidden">
           <div className="space-y-2 mb-2 shrink-0">
+            {/* Compact Pinned NOW PLAYING Strip */}
+            <div className="px-3 py-2 rounded-2xl bg-[var(--smriti-surface)] border border-[var(--smriti-saffron)]/40 shadow-2xs flex items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="size-9 rounded-xl bg-[var(--smriti-saffron)]/12 border border-[var(--smriti-saffron)]/30 flex items-center justify-center shrink-0 text-[var(--smriti-saffron)]">
+                  {isPlaying ? (
+                    <span className="inline-flex items-end gap-0.5 h-3 w-3 text-[var(--smriti-saffron)]">
+                      <span className="w-0.5 bg-[var(--smriti-saffron)] rounded-full animate-eq-1 h-full" />
+                      <span className="w-0.5 bg-[var(--smriti-saffron)] rounded-full animate-eq-2 h-2/3" />
+                      <span className="w-0.5 bg-[var(--smriti-saffron)] rounded-full animate-eq-3 h-4/5" />
+                    </span>
+                  ) : (
+                    <Play size={14} className="fill-current translate-x-0.5" />
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <span className="text-[9px] font-mono font-bold tracking-widest text-[var(--smriti-emerald)] uppercase block leading-none">
+                    NOW PLAYING
+                  </span>
+                  <h4 className="text-xs sm:text-sm font-bold text-[var(--smriti-ink)] truncate leading-snug mt-0.5">
+                    {currentAudio.title}
+                  </h4>
+                  <div className="flex items-center gap-1.5 text-[10px] text-[var(--smriti-ink-muted)] font-mono">
+                    <span className="truncate">{displaySubjectName}</span>
+                    <span>·</span>
+                    <span className="tabular-nums shrink-0">
+                      {formatDuration(safePosition)} / {formatDuration(safeDuration)}
+                    </span>
+                    <span>·</span>
+                    <span
+                      className={cn(
+                        'shrink-0 font-bold px-1.5 py-0 rounded border text-[9px] tabular-nums',
+                        currentPlayTheme.badgeClass
+                      )}
+                    >
+                      {formatPlayCountBadge(currentPlayCount)}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleToggleFav}
+                  className="size-8 rounded-full flex items-center justify-center text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-rose)] cursor-pointer active:scale-90 transition-micro"
+                  aria-label={currentAudio.is_favorite ? 'Remove favorite' : 'Add favorite'}
+                >
+                  <Heart
+                    size={15}
+                    className={
+                      currentAudio.is_favorite
+                        ? 'text-[var(--smriti-rose)] fill-[var(--smriti-rose)]'
+                        : ''
+                    }
+                  />
+                </button>
+                <button
+                  type="button"
+                  onClick={handlePlayPause}
+                  className="size-8 rounded-full bg-[var(--smriti-brand)] text-[var(--smriti-brand-ink)] flex items-center justify-center active:scale-90 transition-transform cursor-pointer shadow-2xs"
+                  aria-label={isPlaying ? 'Pause' : 'Play'}
+                >
+                  {isPlaying ? (
+                    <Pause size={14} className="fill-current" />
+                  ) : (
+                    <Play size={14} className="fill-current translate-x-0.5" />
+                  )}
+                </button>
+              </div>
+            </div>
+
             {/* 3-Segment Scope Controller */}
-            <div className="grid grid-cols-3 gap-1 bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)] rounded-2xl p-1">
+            <div className="grid grid-cols-3 gap-1 bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)] rounded-xl p-1">
               {hasCustomQueue ? (
                 <>
                   <button
@@ -561,7 +568,7 @@ export const FullScreenPlayer: React.FC<FullScreenPlayerProps> = ({
                       setQueueScope('queue');
                     }}
                     className={cn(
-                      'py-2 px-2.5 rounded-xl text-xs font-semibold truncate transition-micro cursor-pointer text-center',
+                      'py-1.5 px-2 rounded-lg text-[11px] font-semibold truncate transition-micro cursor-pointer text-center',
                       queueScope === 'queue'
                         ? 'bg-[var(--smriti-surface)] text-[var(--smriti-ink)] font-extrabold border border-[var(--smriti-border)] shadow-2xs'
                         : 'text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-ink)]'
@@ -577,7 +584,7 @@ export const FullScreenPlayer: React.FC<FullScreenPlayerProps> = ({
                       setQueueScope('subject');
                     }}
                     className={cn(
-                      'py-2 px-2.5 rounded-xl text-xs font-semibold truncate transition-micro cursor-pointer text-center',
+                      'py-1.5 px-2 rounded-lg text-[11px] font-semibold truncate transition-micro cursor-pointer text-center',
                       queueScope === 'subject'
                         ? 'bg-[var(--smriti-surface)] text-[var(--smriti-ink)] font-extrabold border border-[var(--smriti-border)] shadow-2xs'
                         : 'text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-ink)]'
@@ -593,7 +600,7 @@ export const FullScreenPlayer: React.FC<FullScreenPlayerProps> = ({
                       setQueueScope('all');
                     }}
                     className={cn(
-                      'py-2 px-2.5 rounded-xl text-xs font-semibold truncate transition-micro cursor-pointer text-center',
+                      'py-1.5 px-2 rounded-lg text-[11px] font-semibold truncate transition-micro cursor-pointer text-center',
                       queueScope === 'all'
                         ? 'bg-[var(--smriti-surface)] text-[var(--smriti-ink)] font-extrabold border border-[var(--smriti-border)] shadow-2xs'
                         : 'text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-ink)]'
@@ -611,7 +618,7 @@ export const FullScreenPlayer: React.FC<FullScreenPlayerProps> = ({
                       setQueueScope('subject');
                     }}
                     className={cn(
-                      'py-2 px-2.5 rounded-xl text-xs font-semibold truncate transition-micro cursor-pointer text-center',
+                      'py-1.5 px-2 rounded-lg text-[11px] font-semibold truncate transition-micro cursor-pointer text-center',
                       queueScope === 'subject'
                         ? 'bg-[var(--smriti-surface)] text-[var(--smriti-ink)] font-extrabold border border-[var(--smriti-border)] shadow-2xs'
                         : 'text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-ink)]'
@@ -627,7 +634,7 @@ export const FullScreenPlayer: React.FC<FullScreenPlayerProps> = ({
                       setQueueScope('all');
                     }}
                     className={cn(
-                      'py-2 px-2.5 rounded-xl text-xs font-semibold truncate transition-micro cursor-pointer text-center',
+                      'py-1.5 px-2 rounded-lg text-[11px] font-semibold truncate transition-micro cursor-pointer text-center',
                       queueScope === 'all'
                         ? 'bg-[var(--smriti-surface)] text-[var(--smriti-ink)] font-extrabold border border-[var(--smriti-border)] shadow-2xs'
                         : 'text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-ink)]'
@@ -643,14 +650,14 @@ export const FullScreenPlayer: React.FC<FullScreenPlayerProps> = ({
                       setQueueScope('favorites');
                     }}
                     className={cn(
-                      'py-2 px-2.5 rounded-xl text-xs font-semibold truncate transition-micro cursor-pointer flex items-center justify-center gap-1.5',
+                      'py-1.5 px-2 rounded-lg text-[11px] font-semibold truncate transition-micro cursor-pointer flex items-center justify-center gap-1',
                       queueScope === 'favorites'
                         ? 'bg-[var(--smriti-surface)] text-[var(--smriti-ink)] font-extrabold border border-[var(--smriti-border)] shadow-2xs'
                         : 'text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-ink)]'
                     )}
                   >
                     <Heart
-                      size={12}
+                      size={11}
                       className={
                         queueScope === 'favorites'
                           ? 'fill-[var(--smriti-rose)] text-[var(--smriti-rose)]'
@@ -663,10 +670,10 @@ export const FullScreenPlayer: React.FC<FullScreenPlayerProps> = ({
               )}
             </div>
 
-            {/* Warm Parchment Search Bar */}
+            {/* Compact Search Bar */}
             <div className="relative">
               <Search
-                size={14}
+                size={13}
                 className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--smriti-ink-muted)]"
               />
               <input
@@ -674,7 +681,7 @@ export const FullScreenPlayer: React.FC<FullScreenPlayerProps> = ({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search notes in queue..."
-                className="w-full bg-[var(--smriti-surface)] border border-[var(--smriti-border)] focus:border-[var(--smriti-saffron)] rounded-xl pl-8 pr-8 py-2 text-xs text-[var(--smriti-ink)] placeholder-[var(--smriti-ink-muted)] focus:outline-none transition-micro"
+                className="w-full bg-[var(--smriti-surface)] border border-[var(--smriti-border)] focus:border-[var(--smriti-saffron)] rounded-xl pl-8 pr-8 py-1.5 text-xs text-[var(--smriti-ink)] placeholder-[var(--smriti-ink-muted)] focus:outline-none transition-micro"
               />
               {searchQuery && (
                 <button
@@ -689,66 +696,9 @@ export const FullScreenPlayer: React.FC<FullScreenPlayerProps> = ({
             </div>
           </div>
 
-          {/* Scrollable Track Queue (Deduplicated with Refined Cards) */}
-          <div className="flex-1 min-h-0 overflow-y-auto space-y-2 pr-0.5 py-1 no-scrollbar scroll-fade-y">
-            {/* 1. ELEVATED "NOW PLAYING" CARD */}
-            <div className="p-3.5 rounded-[22px] bg-[var(--smriti-surface)] border border-[var(--smriti-saffron)]/40 shadow-xs flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="size-11 rounded-[14px] bg-[var(--smriti-saffron)]/12 border border-[var(--smriti-saffron)]/30 flex items-center justify-center shrink-0 text-[var(--smriti-saffron)]">
-                  {isPlaying ? (
-                    <span className="inline-flex items-end gap-0.5 h-3.5 w-3.5 text-[var(--smriti-saffron)]">
-                      <span className="w-0.5 bg-[var(--smriti-saffron)] rounded-full animate-eq-1 h-full" />
-                      <span className="w-0.5 bg-[var(--smriti-saffron)] rounded-full animate-eq-2 h-2/3" />
-                      <span className="w-0.5 bg-[var(--smriti-saffron)] rounded-full animate-eq-3 h-4/5" />
-                    </span>
-                  ) : (
-                    <Play size={16} className="fill-current translate-x-0.5" />
-                  )}
-                </div>
-                <div className="min-w-0">
-                  <span className="text-[9.5px] font-mono font-bold tracking-widest text-[var(--smriti-emerald)] uppercase">
-                    NOW PLAYING
-                  </span>
-                  <h4 className="text-xs sm:text-sm font-bold text-[var(--smriti-ink)] line-clamp-2 leading-snug">
-                    {currentAudio.title}
-                  </h4>
-                  <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-[var(--smriti-ink-muted)] font-mono mt-0.5">
-                    <span>{displaySubjectName}</span>
-                    <span>•</span>
-                    <span className="tabular-nums">
-                      {formatDuration(safePosition)} / {formatDuration(safeDuration)}
-                    </span>
-                    <span>•</span>
-                    <span
-                      className={cn(
-                        'shrink-0 font-bold px-1.5 py-0.5 rounded-md border text-[9.5px] tabular-nums',
-                        currentPlayTheme.badgeClass
-                      )}
-                    >
-                      {formatPlayCountBadge(currentPlayCount)}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-1 shrink-0">
-                <button
-                  type="button"
-                  onClick={handlePlayPause}
-                  className="size-9 rounded-full bg-[var(--smriti-brand)] text-[var(--smriti-brand-ink)] flex items-center justify-center active:scale-90 transition-transform cursor-pointer shadow-xs"
-                  aria-label={isPlaying ? 'Pause' : 'Play'}
-                >
-                  {isPlaying ? (
-                    <Pause size={16} className="fill-current" />
-                  ) : (
-                    <Play size={16} className="fill-current translate-x-0.5" />
-                  )}
-                </button>
-              </div>
-            </div>
-
-            {/* 2. UP NEXT SECTION HEADER (Strictly shows count of upcoming items) */}
-            <div className="pt-2 pb-0.5 flex items-center justify-between px-1">
+          {/* Spacious Scrollable Queue List (70%+ of Viewport Dedicated to Queue) */}
+          <div className="flex-1 min-h-0 overflow-y-auto space-y-1.5 pr-0.5 py-0.5 no-scrollbar">
+            <div className="py-1 flex items-center justify-between px-1">
               <span className="text-[10px] font-mono font-bold tracking-widest text-[var(--smriti-ink-muted)] uppercase">
                 {`UP NEXT (${filteredUpNextQueue.length})`}
               </span>
@@ -757,7 +707,6 @@ export const FullScreenPlayer: React.FC<FullScreenPlayerProps> = ({
               </span>
             </div>
 
-            {/* 3. DEDUPLICATED UP NEXT TRACK LIST */}
             {filteredUpNextQueue.length === 0 ? (
               <div className="py-12 text-center text-xs text-[var(--smriti-ink-muted)] font-mono">
                 {searchQuery
@@ -765,12 +714,13 @@ export const FullScreenPlayer: React.FC<FullScreenPlayerProps> = ({
                   : 'End of queue • Turn on repeat or select other lessons'}
               </div>
             ) : (
-              filteredUpNextQueue.map((item) => {
+              filteredUpNextQueue.map((item, qIdx) => {
                 const itemVisual = resolveSubjectVisual({
                   subjectId: item.subject_id,
                   subjectName: item.subject_name,
                 });
                 const ItemIcon = itemVisual.icon;
+                const itemPlayTheme = getPlayCountTheme(item.play_count);
 
                 return (
                   <div
@@ -782,47 +732,47 @@ export const FullScreenPlayer: React.FC<FullScreenPlayerProps> = ({
                         onSelectTrack(item, targetIdx >= 0 ? targetIdx : undefined);
                       }
                     }}
-                    className="p-3 rounded-[20px] bg-[var(--smriti-surface)] hover:bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)] transition-micro flex items-center justify-between gap-3 cursor-pointer group active:scale-[0.985]"
+                    className="px-2.5 py-2 rounded-xl bg-[var(--smriti-surface)] hover:bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)] transition-micro flex items-center justify-between gap-2.5 cursor-pointer group active:scale-[0.985]"
                   >
-                    {/* Left: 40px Rounded Squircle Subject Icon */}
-                    <div
-                      className="size-10 rounded-[14px] flex items-center justify-center shrink-0 border border-[var(--smriti-border)]"
-                      style={{ background: itemVisual.colorHex + '20', color: itemVisual.colorHex }}
-                    >
-                      <ItemIcon size={18} />
-                    </div>
-
-                    {/* Center: Title (2-line clamp to prevent clipping) & Metadata */}
-                    <div className="flex-1 min-w-0">
-                      <h5 className="text-xs sm:text-sm font-semibold text-[var(--smriti-ink)] group-hover:text-[var(--smriti-saffron)] line-clamp-2 leading-snug">
-                        {item.title}
-                      </h5>
-                      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10.5px] text-[var(--smriti-ink-muted)] font-mono mt-0.5">
-                        <span>{item.subject_name || 'Academic'}</span>
-                        <span>•</span>
-                        <span className="tabular-nums">{formatDuration(item.duration_seconds || 60)}</span>
-                        <span>•</span>
-                        {(() => {
-                          const itemPlayTheme = getPlayCountTheme(item.play_count);
-                          return (
-                            <span
-                              className={cn(
-                                'shrink-0 font-bold px-1.5 py-0.5 rounded-md border text-[9.5px] tabular-nums',
-                                itemPlayTheme.badgeClass
-                              )}
-                            >
-                              {formatPlayCountBadge(item.play_count)}
-                            </span>
-                          );
-                        })()}
+                    {/* Left: Compact Index + Subject Squircle */}
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="w-4 text-[10px] font-mono font-semibold text-[var(--smriti-ink-muted)] tabular-nums text-center">
+                        {qIdx + 1}
+                      </span>
+                      <div
+                        className="size-8 rounded-lg flex items-center justify-center shrink-0 border border-[var(--smriti-border)]"
+                        style={{ background: itemVisual.colorHex + '18', color: itemVisual.colorHex }}
+                      >
+                        <ItemIcon size={15} />
                       </div>
                     </div>
 
-                    {/* Right: Offline Indicator / Tactile Heart Toggle */}
-                    <div className="flex items-center gap-1.5 shrink-0" onClick={(e) => e.stopPropagation()}>
+                    {/* Center: Compact Title & Single-Line Metadata */}
+                    <div className="flex-1 min-w-0">
+                      <h5 className="text-[13px] font-semibold text-[var(--smriti-ink)] group-hover:text-[var(--smriti-saffron)] line-clamp-1 leading-snug">
+                        {item.title}
+                      </h5>
+                      <div className="flex items-center gap-1.5 text-[10px] text-[var(--smriti-ink-muted)] font-mono mt-0.5">
+                        <span className="truncate">{item.subject_name || 'Academic'}</span>
+                        <span>·</span>
+                        <span className="tabular-nums shrink-0">{formatDuration(item.duration_seconds || 60)}</span>
+                        <span>·</span>
+                        <span
+                          className={cn(
+                            'shrink-0 font-bold px-1.5 py-0 rounded border text-[9px] tabular-nums',
+                            itemPlayTheme.badgeClass
+                          )}
+                        >
+                          {formatPlayCountBadge(item.play_count)}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Right: Offline Indicator + Heart Toggle */}
+                    <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
                       {item.is_downloaded_offline && (
                         <span title="Offline ready">
-                          <CheckCircle2 size={16} className="text-[var(--smriti-emerald)]" />
+                          <CheckCircle2 size={14} className="text-[var(--smriti-emerald)]" />
                         </span>
                       )}
                       <button
@@ -832,7 +782,7 @@ export const FullScreenPlayer: React.FC<FullScreenPlayerProps> = ({
                         aria-label={item.is_favorite ? 'Remove favorite' : 'Add favorite'}
                       >
                         <Heart
-                          size={16}
+                          size={14}
                           className={
                             item.is_favorite
                               ? 'text-[var(--smriti-rose)] fill-[var(--smriti-rose)]'
@@ -849,456 +799,579 @@ export const FullScreenPlayer: React.FC<FullScreenPlayerProps> = ({
         </section>
       )}
 
-      {/* 3. Audio Title + Strategic Hero Play Count Instrument Row (Zero Clipping) */}
-      <div className="w-full max-w-md mx-auto px-5 sm:px-6 mb-2 space-y-2 z-10 shrink-0">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex-1 min-w-0">
-            <div className="flex flex-wrap items-center gap-1.5 mb-1">
-              <span
-                className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider border"
-                style={{
-                  backgroundColor: subjectVisual.colorHex + '14',
-                  borderColor: subjectVisual.colorHex + '30',
-                  color: subjectVisual.colorHex,
-                }}
-              >
-                <SubjectIcon size={10} strokeWidth={2.4} />
-                <span>{displaySubjectName}</span>
-              </span>
-              {currentAudio.audio_enhancement_applied && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-mono font-bold uppercase tracking-wider bg-[var(--smriti-emerald)]/12 text-[var(--smriti-emerald)] border border-[var(--smriti-emerald)]/30">
-                  <Sparkles size={9} />
-                  Enhanced
-                </span>
-              )}
-            </div>
-            <h2 className="text-xl sm:text-[22px] font-bold text-[var(--smriti-ink)] tracking-tight leading-snug line-clamp-2">
-              {currentAudio.title}
-            </h2>
-            <p className="text-xs font-medium text-[var(--smriti-ink-muted)] mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-              <span>{displaySubjectName}</span>
-              <span>•</span>
-              <span className="font-mono font-semibold text-[var(--smriti-ink)] tabular-nums">
-                {playbackSpeed}×
-              </span>
-              <span>•</span>
-              <span className="font-mono tabular-nums">{formatDuration(safeDuration)}</span>
-            </p>
-          </div>
+      {viewMode === 'player' ? (
+        <>
+          {/* 3. Audio Title + Strategic Hero Play Count Instrument Row (Zero Subject/Play Repetition) */}
+          <div className="w-full max-w-md mx-auto px-5 sm:px-6 mb-1.5 space-y-2 z-10 shrink-0">
+            <div className="flex items-start justify-between gap-2.5">
+              <div className="flex-1 min-w-0">
+                <h2 className="text-lg sm:text-[21px] font-bold text-[var(--smriti-ink)] tracking-tight leading-snug line-clamp-2">
+                  {currentAudio.title}
+                </h2>
+                <div className="text-xs font-medium text-[var(--smriti-ink-muted)] mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                  <span className="font-mono tabular-nums">{formatDuration(safeDuration)}</span>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono font-semibold text-[var(--smriti-ink)] tabular-nums">
+                    {playbackSpeed}× tempo
+                  </span>
+                  {currentAudio.audio_enhancement_applied && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9.5px] font-mono font-bold uppercase tracking-wider bg-[var(--smriti-emerald)]/12 text-[var(--smriti-emerald)] border border-[var(--smriti-emerald)]/30">
+                        <Sparkles size={9} />
+                        Enhanced
+                      </span>
+                    </>
+                  )}
+                </div>
+              </div>
 
-          {/* Tactile Heart Button */}
-          <button
-            type="button"
-            onClick={handleToggleFav}
-            className="size-11 rounded-full flex items-center justify-center shrink-0 active:scale-90 hover:bg-[var(--smriti-rose)]/10 transition-micro cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--smriti-saffron)]"
-            aria-label={currentAudio.is_favorite ? 'Remove favorite' : 'Add favorite'}
-            title={currentAudio.is_favorite ? 'Favorited' : 'Add to Favorites'}
-          >
-            <Heart
-              size={24}
-              className={cn(
-                'transition-micro',
-                currentAudio.is_favorite
-                  ? 'text-[var(--smriti-rose)] fill-[var(--smriti-rose)] scale-105'
-                  : 'text-[var(--smriti-ink-muted)] group-hover:text-[var(--smriti-rose)] stroke-[2]'
+              {/* Tactile Heart Button */}
+              <button
+                type="button"
+                onClick={handleToggleFav}
+                className="size-10 rounded-full flex items-center justify-center shrink-0 active:scale-90 hover:bg-[var(--smriti-rose)]/10 transition-micro cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--smriti-saffron)]"
+                aria-label={currentAudio.is_favorite ? 'Remove favorite' : 'Add favorite'}
+                title={currentAudio.is_favorite ? 'Favorited' : 'Add to Favorites'}
+              >
+                <Heart
+                  size={22}
+                  className={cn(
+                    'transition-micro',
+                    currentAudio.is_favorite
+                      ? 'text-[var(--smriti-rose)] fill-[var(--smriti-rose)] scale-105'
+                      : 'text-[var(--smriti-ink-muted)] group-hover:text-[var(--smriti-rose)] stroke-[2]'
+                  )}
+                />
+              </button>
+            </div>
+
+            {/* Single Authoritative Play Count & Retention Telemetry Instrument */}
+            <PlayCountInstrument
+              playCount={currentPlayCount}
+              variant="hero"
+              liveListenProgressPct={Math.min(
+                100,
+                Math.round((currentDisplayPos / Math.max(1, safeDuration * 0.8)) * 100)
               )}
             />
-          </button>
-        </div>
 
-        {/* Hero Play Count & Retention Telemetry Instrument */}
-        <PlayCountInstrument
-          playCount={currentPlayCount}
-          variant="hero"
-          liveListenProgressPct={Math.min(
-            100,
-            Math.round((currentDisplayPos / Math.max(1, safeDuration * 0.8)) * 100)
-          )}
-        />
+            {/* Interactive Bookmarks Bar (Tap to Jump, Optional Remove) */}
+            {bookmarksList.length > 0 && (
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+                {bookmarksList.map((bm) => (
+                  <div
+                    key={bm.id}
+                    className="inline-flex items-center rounded-lg border border-[var(--smriti-border)] bg-[var(--smriti-surface)] hover:border-[var(--smriti-gold)] text-[10px] font-mono font-semibold text-[var(--smriti-ink)] shrink-0 transition-micro"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        bridge.triggerHaptic('light');
+                        onSeek(bm.timestampSeconds);
+                      }}
+                      className="inline-flex items-center gap-1 px-2 py-1 cursor-pointer active:scale-95"
+                      title={`Jump to ${bm.label}`}
+                    >
+                      <Bookmark size={10} className="text-[var(--smriti-gold)]" />
+                      <span className="tabular-nums">{formatDuration(bm.timestampSeconds)}</span>
+                      <span className="text-[var(--smriti-ink-muted)] max-w-[110px] truncate">
+                        {bm.label}
+                      </span>
+                    </button>
+                    {onRemoveBookmark && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          bridge.triggerHaptic('light');
+                          onRemoveBookmark(currentAudio.id, bm.id);
+                        }}
+                        className="pr-1.5 pl-0.5 py-1 text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-rose)] cursor-pointer"
+                        aria-label={`Remove bookmark ${bm.label}`}
+                        title="Remove bookmark"
+                      >
+                        <X size={10} />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
 
-        {/* Interactive Bookmarks Bar (Tap to Jump, Optional Remove, Pin Summary) */}
-        {bookmarksList.length > 0 && (
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
-            {bookmarksList.map((bm) => (
-              <div
-                key={bm.id}
-                className="inline-flex items-center rounded-lg border border-[var(--smriti-border)] bg-[var(--smriti-surface)] hover:border-[var(--smriti-gold)] text-[10px] font-mono font-semibold text-[var(--smriti-ink)] shrink-0 transition-micro"
+          {/* 4. Bottom Player Controls, Waveform Scrubber, Balanced Study Pills & Bottom Queue Bar */}
+          <footer className="w-full max-w-md mx-auto shrink-0 px-5 sm:px-6 pb-3.5 pt-1 space-y-2.5 z-10">
+            {/* Precision Waveform Scrubber + Elapsed / Remaining Timers */}
+            <div className="space-y-1">
+              <WaveformScrubber
+                value={currentDisplayPos}
+                min={0}
+                max={safeDuration}
+                step={0.1}
+                audioId={currentAudio.id}
+                waveformPeaks={currentAudio.waveform_peaks}
+                bookmarks={bookmarksList}
+                loopRange={loopRange}
+                creditThresholdPercent={80}
+                onChange={(val) => {
+                  setScrubPosition(val);
+                }}
+                onCommit={(finalVal) => {
+                  bridge.triggerHaptic('medium');
+                  onSeek(finalVal);
+                  setScrubPosition(null);
+                }}
+                onSelectBookmark={(bm) => {
+                  bridge.triggerHaptic('light');
+                  onSeek(bm.timestampSeconds);
+                }}
+              />
+
+              <div className="flex justify-between items-center text-[11px] font-mono tabular-nums font-medium text-[var(--smriti-ink-muted)] px-0.5 select-none">
+                <time
+                  className="font-semibold text-[var(--smriti-ink)]"
+                  aria-label={`Elapsed ${formatDuration(currentDisplayPos)}`}
+                >
+                  {formatDuration(currentDisplayPos)}
+                </time>
+                {abLoop?.enabled && (
+                  <Badge
+                    variant="outline"
+                    onClick={() => {
+                      bridge.triggerHaptic('light');
+                      setActiveModal('ab_loop');
+                    }}
+                    className="text-[10px] py-0.5 px-2 font-mono bg-[var(--smriti-surface-tint)] border border-[var(--smriti-saffron)] text-[var(--smriti-saffron)] font-semibold cursor-pointer"
+                  >
+                    LOOP {formatDuration(abLoop.startSeconds)}–{formatDuration(abLoop.endSeconds)}
+                  </Badge>
+                )}
+                <time aria-label={`Remaining ${formatDuration(remainingSeconds)}`}>
+                  {`-${formatDuration(remainingSeconds)}`}
+                </time>
+              </div>
+            </div>
+
+            {/* Primary Controls Row: BoomingMusic-Inspired Balanced Expressive Cluster */}
+            <div className="flex items-center justify-between px-0.5 sm:px-2 text-[var(--smriti-ink)]">
+              {/* Shuffle / Mode Button */}
+              <button
+                type="button"
+                onClick={handleShuffleAction}
+                className={cn(
+                  'size-9 rounded-full flex items-center justify-center active:scale-90 hover:bg-[var(--smriti-surface-subtle)] transition-micro cursor-pointer relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--smriti-saffron)]',
+                  isShuffled || isRepeatQueue
+                    ? 'text-[var(--smriti-emerald)] bg-[var(--smriti-surface-subtle)]'
+                    : 'text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-ink)]'
+                )}
+                aria-label="Toggle shuffle mode"
+                title="Shuffle queue"
               >
+                <Shuffle
+                  size={17}
+                  className={isShuffled || isRepeatQueue ? 'text-[var(--smriti-emerald)]' : 'transition-colors'}
+                />
+                {(isShuffled || isRepeatQueue) && (
+                  <span className="absolute bottom-1 size-1 rounded-full bg-[var(--smriti-emerald)]" />
+                )}
+              </button>
+
+              {/* Previous Track */}
+              <button
+                type="button"
+                onClick={handlePrevious}
+                className="size-10 rounded-full flex items-center justify-center active:scale-90 hover:bg-[var(--smriti-surface-subtle)] transition-micro cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--smriti-saffron)]"
+                aria-label="Previous track"
+                title="Previous track"
+              >
+                <SkipBack size={20} className="fill-current group-hover:scale-105 transition-transform" />
+              </button>
+
+              {/* Spoken-Word Instant Rewind (-10s) */}
+              <button
+                type="button"
+                onClick={() => {
+                  bridge.triggerHaptic('light');
+                  onSeekRelative(-10);
+                }}
+                className="size-10 rounded-full flex items-center justify-center active:scale-90 hover:bg-[var(--smriti-surface-subtle)] text-[var(--smriti-ink)] transition-micro cursor-pointer relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--smriti-saffron)]"
+                aria-label="Rewind 10 seconds"
+                title="Rewind 10 seconds (J)"
+              >
+                <RotateCcw size={20} strokeWidth={2.1} />
+                <span className="absolute text-[7.5px] font-mono font-extrabold top-[14.5px]">
+                  10
+                </span>
+              </button>
+
+              {/* Solid Midnight Indigo Hero Play / Pause Button */}
+              <button
+                type="button"
+                onClick={handlePlayPause}
+                className={cn(
+                  'size-14 sm:size-15 rounded-full bg-[var(--smriti-brand)] text-[var(--smriti-brand-ink)] border border-[var(--smriti-border)] shadow-md active:scale-90 hover:scale-105 transition-micro flex items-center justify-center cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--smriti-saffron)] focus-visible:ring-offset-2',
+                  isPlaying &&
+                    'ring-2 ring-[var(--smriti-saffron)] ring-offset-2 ring-offset-[var(--smriti-canvas)]'
+                )}
+                aria-label={isPlaying ? 'Pause' : 'Play'}
+                title={isPlaying ? 'Pause (Space)' : 'Play (Space)'}
+              >
+                {isPlaying ? (
+                  <Pause size={25} className="fill-current group-hover:scale-105 transition-transform" />
+                ) : (
+                  <Play
+                    size={25}
+                    className="fill-current translate-x-0.5 group-hover:scale-105 transition-transform"
+                  />
+                )}
+              </button>
+
+              {/* Spoken-Word Instant Forward (+15s) */}
+              <button
+                type="button"
+                onClick={() => {
+                  bridge.triggerHaptic('light');
+                  onSeekRelative(15);
+                }}
+                className="size-10 rounded-full flex items-center justify-center active:scale-90 hover:bg-[var(--smriti-surface-subtle)] text-[var(--smriti-ink)] transition-micro cursor-pointer relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--smriti-saffron)]"
+                aria-label="Forward 15 seconds"
+                title="Forward 15 seconds (L)"
+              >
+                <RotateCw size={20} strokeWidth={2.1} />
+                <span className="absolute text-[7.5px] font-mono font-extrabold top-[14.5px]">
+                  15
+                </span>
+              </button>
+
+              {/* Next Track */}
+              <button
+                type="button"
+                onClick={handleNext}
+                className="size-10 rounded-full flex items-center justify-center active:scale-90 hover:bg-[var(--smriti-surface-subtle)] transition-micro cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--smriti-saffron)]"
+                aria-label="Next track"
+                title="Next track"
+              >
+                <SkipForward size={20} className="fill-current group-hover:scale-105 transition-transform" />
+              </button>
+
+              {/* Repeat Mode Toggle */}
+              <button
+                type="button"
+                onClick={handleToggleRepeatMode}
+                className={cn(
+                  'size-9 rounded-full flex items-center justify-center active:scale-90 hover:bg-[var(--smriti-surface-subtle)] transition-micro cursor-pointer relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--smriti-saffron)]',
+                  repeatMode !== 'off'
+                    ? 'text-[var(--smriti-emerald)] bg-[var(--smriti-surface-subtle)]'
+                    : 'text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-ink)]'
+                )}
+                aria-label="Toggle repeat mode"
+                title={
+                  repeatMode === 'one'
+                    ? 'Repeat One'
+                    : repeatMode === 'all'
+                    ? 'Repeat All'
+                    : 'Repeat Off'
+                }
+              >
+                {repeatMode === 'one' ? (
+                  <Repeat1 size={17} className="text-[var(--smriti-emerald)]" />
+                ) : (
+                  <Repeat
+                    size={17}
+                    className={repeatMode === 'all' ? 'text-[var(--smriti-emerald)]' : 'transition-colors'}
+                  />
+                )}
+                {repeatMode !== 'off' && (
+                  <span className="absolute -bottom-0.5 text-[7.5px] font-mono font-bold uppercase text-[var(--smriti-emerald)]">
+                    {repeatMode === 'one' ? '1' : 'ALL'}
+                  </span>
+                )}
+              </button>
+            </div>
+
+            {/* Symmetrical Compact Study Toolstrip (Equal-spaced Pills, Zero Ragged Overflow) */}
+            <div className="grid grid-cols-3 gap-1.5 pt-0.5 text-[var(--smriti-ink-muted)]">
+              {/* Speed Pill: Quick Cycle + Fine Speed Studio Trigger */}
+              <div className="inline-flex items-center justify-between rounded-xl border border-[var(--smriti-border)] overflow-hidden">
+                <button
+                  type="button"
+                  onClick={handleCycleSpeed}
+                  className={cn(
+                    'flex-1 min-w-0 py-1.5 px-2 text-[10.5px] font-mono font-bold transition-micro active:scale-95 cursor-pointer flex items-center justify-center gap-1 truncate',
+                    playbackSpeed !== 1.0
+                      ? 'bg-[var(--smriti-brand)] text-[var(--smriti-brand-ink)]'
+                      : 'bg-[var(--smriti-surface)] hover:bg-[var(--smriti-surface-subtle)] text-[var(--smriti-ink)]'
+                  )}
+                  title="Tap to cycle playback speed (1.0x, 1.25x, 1.5x, 2.0x)"
+                >
+                  <span className="tabular-nums truncate">{playbackSpeed}× Speed</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => {
                     bridge.triggerHaptic('light');
-                    onSeek(bm.timestampSeconds);
+                    setActiveModal('speed');
                   }}
-                  className="inline-flex items-center gap-1 px-2 py-1 cursor-pointer active:scale-95"
-                  title={`Jump to ${bm.label}`}
+                  className={cn(
+                    'py-1.5 px-2 border-l border-[var(--smriti-border)] text-[10.5px] transition-micro cursor-pointer flex items-center justify-center shrink-0',
+                    playbackSpeed !== 1.0
+                      ? 'bg-[var(--smriti-brand)] text-[var(--smriti-brand-ink)] opacity-90 hover:opacity-100'
+                      : 'bg-[var(--smriti-surface)] hover:bg-[var(--smriti-surface-subtle)] text-[var(--smriti-ink-muted)]'
+                  )}
+                  aria-label="Open fine speed studio"
+                  title="Fine-tune speed (0.5× to 2.5×)"
                 >
-                  <Bookmark size={10} className="text-[var(--smriti-gold)]" />
-                  <span className="tabular-nums">{formatDuration(bm.timestampSeconds)}</span>
-                  <span className="text-[var(--smriti-ink-muted)] max-w-[110px] truncate">
-                    {bm.label}
-                  </span>
+                  <Gauge size={11} />
                 </button>
-                {onRemoveBookmark && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      bridge.triggerHaptic('light');
-                      onRemoveBookmark(currentAudio.id, bm.id);
-                    }}
-                    className="pr-1.5 pl-0.5 py-1 text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-rose)] cursor-pointer"
-                    aria-label={`Remove bookmark ${bm.label}`}
-                    title="Remove bookmark"
-                  >
-                    <X size={10} />
-                  </button>
-                )}
               </div>
-            ))}
-          </div>
-        )}
-      </div>
 
-      {/* 4. Bottom Player Controls & Precision Waveform Scrubber */}
-      <footer className="w-full max-w-md mx-auto shrink-0 px-5 sm:px-6 pb-5 pt-1 space-y-3 z-10">
-        {/* Precision Waveform Scrubber + Elapsed / Remaining Timers */}
-        <div className="space-y-1">
-          <WaveformScrubber
-            value={currentDisplayPos}
-            min={0}
-            max={safeDuration}
-            step={0.1}
-            audioId={currentAudio.id}
-            waveformPeaks={currentAudio.waveform_peaks}
-            bookmarks={bookmarksList}
-            loopRange={loopRange}
-            creditThresholdPercent={80}
-            onChange={(val) => {
-              setScrubPosition(val);
-            }}
-            onCommit={(finalVal) => {
-              bridge.triggerHaptic('medium');
-              onSeek(finalVal);
-              setScrubPosition(null);
-            }}
-            onSelectBookmark={(bm) => {
-              bridge.triggerHaptic('light');
-              onSeek(bm.timestampSeconds);
-            }}
-          />
-
-          <div className="flex justify-between items-center text-xs font-mono tabular-nums font-medium text-[var(--smriti-ink-muted)] px-0.5 select-none">
-            <time
-              className="font-semibold text-[var(--smriti-ink)]"
-              aria-label={`Elapsed ${formatDuration(currentDisplayPos)}`}
-            >
-              {formatDuration(currentDisplayPos)}
-            </time>
-            {abLoop?.enabled && (
-              <Badge
-                variant="outline"
+              {/* A-B Loop Pill */}
+              <button
+                type="button"
                 onClick={() => {
                   bridge.triggerHaptic('light');
                   setActiveModal('ab_loop');
                 }}
-                className="text-[10px] py-0.5 px-2 font-mono bg-[var(--smriti-surface-tint)] border border-[var(--smriti-saffron)] text-[var(--smriti-saffron)] font-semibold cursor-pointer"
-              >
-                LOOP {formatDuration(abLoop.startSeconds)}–{formatDuration(abLoop.endSeconds)}
-              </Badge>
-            )}
-            <time aria-label={`Remaining ${formatDuration(remainingSeconds)}`}>
-              {`-${formatDuration(remainingSeconds)}`}
-            </time>
-          </div>
-        </div>
-
-        {/* Primary Controls Row: Spoken-Word + Playlist Ergonomic Cluster */}
-        <div className="flex items-center justify-between px-0.5 sm:px-2 text-[var(--smriti-ink)]">
-          {/* Shuffle / Mode Button */}
-          <button
-            type="button"
-            onClick={handleShuffleAction}
-            className={cn(
-              'size-9 sm:size-10 rounded-full flex items-center justify-center active:scale-90 hover:bg-[var(--smriti-surface-subtle)] transition-micro cursor-pointer relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--smriti-saffron)]',
-              isShuffled || isRepeatQueue
-                ? 'text-[var(--smriti-emerald)] bg-[var(--smriti-surface-subtle)]'
-                : 'text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-ink)]'
-            )}
-            aria-label="Toggle shuffle mode"
-            title="Shuffle queue"
-          >
-            <Shuffle
-              size={18}
-              className={isShuffled || isRepeatQueue ? 'text-[var(--smriti-emerald)]' : 'transition-colors'}
-            />
-            {(isShuffled || isRepeatQueue) && (
-              <span className="absolute bottom-1 size-1 rounded-full bg-[var(--smriti-emerald)]" />
-            )}
-          </button>
-
-          {/* Previous Track */}
-          <button
-            type="button"
-            onClick={handlePrevious}
-            className="size-10 sm:size-11 rounded-full flex items-center justify-center active:scale-90 hover:bg-[var(--smriti-surface-subtle)] transition-micro cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--smriti-saffron)]"
-            aria-label="Previous track"
-            title="Previous track"
-          >
-            <SkipBack size={21} className="fill-current group-hover:scale-105 transition-transform" />
-          </button>
-
-          {/* Spoken-Word Instant Rewind (-10s) */}
-          <button
-            type="button"
-            onClick={() => {
-              bridge.triggerHaptic('light');
-              onSeekRelative(-10);
-            }}
-            className="size-10 sm:size-11 rounded-full flex items-center justify-center active:scale-90 hover:bg-[var(--smriti-surface-subtle)] text-[var(--smriti-ink)] transition-micro cursor-pointer relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--smriti-saffron)]"
-            aria-label="Rewind 10 seconds"
-            title="Rewind 10 seconds (J)"
-          >
-            <RotateCcw size={21} strokeWidth={2.1} />
-            <span className="absolute text-[8px] font-mono font-extrabold top-[15px] sm:top-[17px]">
-              10
-            </span>
-          </button>
-
-          {/* Solid Midnight Indigo Hero Play / Pause Button with Terracotta Active Halo */}
-          <button
-            type="button"
-            onClick={handlePlayPause}
-            className={cn(
-              'size-16 rounded-full bg-[var(--smriti-brand)] text-[var(--smriti-brand-ink)] border border-[var(--smriti-border)] shadow-md active:scale-90 hover:scale-105 transition-micro flex items-center justify-center cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--smriti-saffron)] focus-visible:ring-offset-2',
-              isPlaying &&
-                'ring-2 ring-[var(--smriti-saffron)] ring-offset-2 ring-offset-[var(--smriti-canvas)]'
-            )}
-            aria-label={isPlaying ? 'Pause' : 'Play'}
-            title={isPlaying ? 'Pause (Space)' : 'Play (Space)'}
-          >
-            {isPlaying ? (
-              <Pause size={27} className="fill-current group-hover:scale-105 transition-transform" />
-            ) : (
-              <Play
-                size={27}
-                className="fill-current translate-x-0.5 group-hover:scale-105 transition-transform"
-              />
-            )}
-          </button>
-
-          {/* Spoken-Word Instant Forward (+15s) */}
-          <button
-            type="button"
-            onClick={() => {
-              bridge.triggerHaptic('light');
-              onSeekRelative(15);
-            }}
-            className="size-10 sm:size-11 rounded-full flex items-center justify-center active:scale-90 hover:bg-[var(--smriti-surface-subtle)] text-[var(--smriti-ink)] transition-micro cursor-pointer relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--smriti-saffron)]"
-            aria-label="Forward 15 seconds"
-            title="Forward 15 seconds (L)"
-          >
-            <RotateCw size={21} strokeWidth={2.1} />
-            <span className="absolute text-[8px] font-mono font-extrabold top-[15px] sm:top-[17px]">
-              15
-            </span>
-          </button>
-
-          {/* Next Track */}
-          <button
-            type="button"
-            onClick={handleNext}
-            className="size-10 sm:size-11 rounded-full flex items-center justify-center active:scale-90 hover:bg-[var(--smriti-surface-subtle)] transition-micro cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--smriti-saffron)]"
-            aria-label="Next track"
-            title="Next track"
-          >
-            <SkipForward size={21} className="fill-current group-hover:scale-105 transition-transform" />
-          </button>
-
-          {/* Repeat Mode Toggle */}
-          <button
-            type="button"
-            onClick={handleToggleRepeatMode}
-            className={cn(
-              'size-9 sm:size-10 rounded-full flex items-center justify-center active:scale-90 hover:bg-[var(--smriti-surface-subtle)] transition-micro cursor-pointer relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--smriti-saffron)]',
-              repeatMode !== 'off'
-                ? 'text-[var(--smriti-emerald)] bg-[var(--smriti-surface-subtle)]'
-                : 'text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-ink)]'
-            )}
-            aria-label="Toggle repeat mode"
-            title={
-              repeatMode === 'one'
-                ? 'Repeat One'
-                : repeatMode === 'all'
-                ? 'Repeat All'
-                : 'Repeat Off'
-            }
-          >
-            {repeatMode === 'one' ? (
-              <Repeat1 size={18} className="text-[var(--smriti-emerald)]" />
-            ) : (
-              <Repeat
-                size={18}
-                className={repeatMode === 'all' ? 'text-[var(--smriti-emerald)]' : 'transition-colors'}
-              />
-            )}
-            {repeatMode !== 'off' && (
-              <span className="absolute -bottom-1 text-[8px] font-mono font-bold uppercase text-[var(--smriti-emerald)]">
-                {repeatMode === 'one' ? '1' : 'ALL'}
-              </span>
-            )}
-          </button>
-        </div>
-
-        {/* Clean Single-Row Study Toolstrip */}
-        <div className="flex items-center justify-between gap-1.5 pt-1 text-[var(--smriti-ink-muted)]">
-          <div className="flex items-center gap-1.5 flex-wrap">
-            {/* Speed Pill: Quick Cycle + Fine Speed Studio Trigger */}
-            <div className="inline-flex items-center rounded-full border border-[var(--smriti-border)] overflow-hidden">
-              <button
-                type="button"
-                onClick={handleCycleSpeed}
                 className={cn(
-                  'py-1.5 pl-2.5 pr-1.5 text-[11px] font-mono font-bold transition-micro active:scale-95 cursor-pointer flex items-center gap-1',
-                  playbackSpeed !== 1.0
-                    ? 'bg-[var(--smriti-brand)] text-[var(--smriti-brand-ink)]'
-                    : 'bg-[var(--smriti-surface)] hover:bg-[var(--smriti-surface-subtle)] text-[var(--smriti-ink)]'
+                  'py-1.5 px-2 rounded-xl border text-[10.5px] font-semibold transition-micro active:scale-95 flex items-center justify-center gap-1 cursor-pointer truncate',
+                  abLoop?.enabled
+                    ? 'bg-[var(--smriti-surface-tint)] border-[var(--smriti-saffron)] text-[var(--smriti-saffron)] font-bold'
+                    : 'bg-[var(--smriti-surface)] hover:bg-[var(--smriti-surface-subtle)] border-[var(--smriti-border)] text-[var(--smriti-ink)]'
                 )}
-                title="Tap to cycle playback speed (1.0x, 1.25x, 1.5x, 2.0x)"
+                title="A-B Repeat Interval for memorization"
               >
-                <span className="tabular-nums">{playbackSpeed}× Speed</span>
+                <BookmarkCheck size={12} className={cn('shrink-0', abLoop?.enabled ? 'text-[var(--smriti-saffron)]' : '')} />
+                <span className="truncate">{abLoop?.enabled ? 'Loop On' : 'A⇄B Loop'}</span>
               </button>
+
+              {/* Sleep Timer Pill */}
               <button
                 type="button"
                 onClick={() => {
                   bridge.triggerHaptic('light');
-                  setActiveModal('speed');
+                  setActiveModal('sleep');
                 }}
                 className={cn(
-                  'py-1.5 px-1.5 border-l border-[var(--smriti-border)] text-[11px] transition-micro cursor-pointer flex items-center justify-center',
-                  playbackSpeed !== 1.0
-                    ? 'bg-[var(--smriti-brand)] text-[var(--smriti-brand-ink)] opacity-90 hover:opacity-100'
-                    : 'bg-[var(--smriti-surface)] hover:bg-[var(--smriti-surface-subtle)] text-[var(--smriti-ink-muted)]'
+                  'py-1.5 px-2 rounded-xl border text-[10.5px] font-semibold transition-micro active:scale-95 flex items-center justify-center gap-1 cursor-pointer truncate',
+                  sleepTimerRemainingSeconds
+                    ? 'bg-[var(--smriti-surface-tint)] border-[var(--smriti-emerald)] text-[var(--smriti-emerald)] font-bold'
+                    : 'bg-[var(--smriti-surface)] hover:bg-[var(--smriti-surface-subtle)] border-[var(--smriti-border)] text-[var(--smriti-ink)]'
                 )}
-                aria-label="Open fine speed studio"
-                title="Fine-tune speed (0.5× to 2.5×)"
+                title="Sleep timer"
               >
-                <Gauge size={11} />
+                <Timer size={12} className={cn('shrink-0', sleepTimerRemainingSeconds ? 'text-[var(--smriti-emerald)]' : '')} />
+                <span className="tabular-nums truncate">
+                  {sleepTimerRemainingSeconds
+                    ? `${Math.ceil(sleepTimerRemainingSeconds / 60)}m`
+                    : 'Sleep'}
+                </span>
               </button>
+
+              {/* Audio Engineering FX Pill */}
+              <button
+                type="button"
+                onClick={() => {
+                  bridge.triggerHaptic('light');
+                  setActiveModal('audio_fx');
+                }}
+                className={cn(
+                  'py-1.5 px-2 rounded-xl border text-[10.5px] font-semibold transition-micro active:scale-95 flex items-center justify-center gap-1 cursor-pointer truncate',
+                  audioEffects?.skipSilence ||
+                    audioEffects?.loudnessBoost ||
+                    (audioEffects?.eqPreset && audioEffects.eqPreset !== 'balanced')
+                    ? 'bg-[var(--smriti-surface-tint)] border-[var(--smriti-brand)] text-[var(--smriti-brand)] font-bold'
+                    : 'bg-[var(--smriti-surface)] hover:bg-[var(--smriti-surface-subtle)] border-[var(--smriti-border)] text-[var(--smriti-ink)]'
+                )}
+                title="Audio Engineering: Voice EQ, Skip Silence & Loudness"
+              >
+                <Sparkles size={11} className="text-[var(--smriti-saffron)] shrink-0" />
+                <span className="truncate">Audio FX</span>
+              </button>
+
+              {onAddBookmark && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    bridge.triggerHaptic('medium');
+                    onAddBookmark(currentAudio.id, safePosition);
+                  }}
+                  className="py-1.5 px-2 rounded-xl border border-[var(--smriti-border)] bg-[var(--smriti-surface)] hover:bg-[var(--smriti-surface-subtle)] text-[var(--smriti-ink)] text-[10.5px] font-semibold transition-micro active:scale-95 flex items-center justify-center gap-1 cursor-pointer truncate"
+                  title="Pin bookmark at current timestamp (B)"
+                >
+                  <Bookmark size={11} className="text-[var(--smriti-gold)] shrink-0" />
+                  <span className="truncate">Pin</span>
+                </button>
+              )}
+
+              {onOpenRecall && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    bridge.triggerHaptic('light');
+                    onOpenRecall(currentAudio);
+                  }}
+                  className="py-1.5 px-2 rounded-xl border border-[var(--smriti-border)] bg-[var(--smriti-surface)] hover:bg-[var(--smriti-surface-subtle)] text-[var(--smriti-ink)] text-[10.5px] font-semibold transition-micro active:scale-95 flex items-center justify-center gap-1 cursor-pointer truncate"
+                  title="Quick active recall assessment"
+                >
+                  <Brain size={11} className="text-[var(--smriti-gold)] shrink-0" />
+                  <span className="truncate">Recall</span>
+                </button>
+              )}
             </div>
 
-            {/* A-B Loop Pill */}
+            {/* Unified Bottom Up-Next & Queue Handle Dock (BoomingMusic / Spotify Pattern — Never Clipped) */}
             <button
               type="button"
               onClick={() => {
                 bridge.triggerHaptic('light');
-                setActiveModal('ab_loop');
+                setViewMode('queue');
               }}
-              className={cn(
-                'py-1.5 px-2.5 rounded-full border text-[11px] font-semibold transition-micro active:scale-95 flex items-center gap-1 cursor-pointer',
-                abLoop?.enabled
-                  ? 'bg-[var(--smriti-surface-tint)] border-[var(--smriti-saffron)] text-[var(--smriti-saffron)] font-bold'
-                  : 'bg-[var(--smriti-surface)] hover:bg-[var(--smriti-surface-subtle)] border-[var(--smriti-border)] text-[var(--smriti-ink)]'
-              )}
-              title="A-B Repeat Interval for memorization"
+              aria-label="Queue and library"
+              title="Toggle playlist and queue"
+              className="w-full rounded-2xl bg-[var(--smriti-surface)] hover:bg-[var(--smriti-surface-tint)] border border-[var(--smriti-border)] px-3 py-2 flex items-center justify-between gap-2.5 cursor-pointer transition-micro active:scale-[0.99] text-left group/queuepeek focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--smriti-saffron)]"
             >
-              <BookmarkCheck size={12} className={abLoop?.enabled ? 'text-[var(--smriti-saffron)]' : ''} />
-              <span>{abLoop?.enabled ? 'Loop On' : 'A⇄B Loop'}</span>
+              <div className="flex items-center gap-2 min-w-0 flex-1">
+                <div
+                  className="size-7 rounded-lg border flex items-center justify-center shrink-0"
+                  style={{
+                    backgroundColor: subjectVisual.colorHex + '18',
+                    borderColor: subjectVisual.colorHex + '35',
+                    color: subjectVisual.colorHex,
+                  }}
+                >
+                  <ListMusic size={14} />
+                </div>
+                <div className="min-w-0 flex-1">
+                  {nextAudio ? (
+                    <p className="text-[11px] font-semibold text-[var(--smriti-ink)] truncate group-hover/queuepeek:text-[var(--smriti-saffron)] transition-colors">
+                      Next:{' '}
+                      <span className="font-normal text-[var(--smriti-ink-muted)]">
+                        {nextAudio.title}
+                      </span>
+                    </p>
+                  ) : (
+                    <p className="text-[11px] font-medium text-[var(--smriti-ink-muted)] truncate">
+                      Queue · {audioQueue.length} notes
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                <span className="text-[9.5px] font-mono font-bold px-1.5 py-0.5 rounded-full bg-[var(--smriti-surface-subtle)] text-[var(--smriti-ink-muted)] border border-[var(--smriti-border)] tabular-nums">
+                  {activeSubjectQueue.length} notes
+                </span>
+                <span className="text-[10.5px] font-semibold text-[var(--smriti-ink)] px-2 py-0.5 rounded-lg bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)] group-hover/queuepeek:border-[var(--smriti-border-strong)] transition-colors">
+                  View Queue
+                </span>
+              </div>
             </button>
-
-            {/* Sleep Timer Pill */}
-            <button
-              type="button"
-              onClick={() => {
-                bridge.triggerHaptic('light');
-                setActiveModal('sleep');
-              }}
-              className={cn(
-                'py-1.5 px-2.5 rounded-full border text-[11px] font-semibold transition-micro active:scale-95 flex items-center gap-1 cursor-pointer',
-                sleepTimerRemainingSeconds
-                  ? 'bg-[var(--smriti-surface-tint)] border-[var(--smriti-emerald)] text-[var(--smriti-emerald)] font-bold'
-                  : 'bg-[var(--smriti-surface)] hover:bg-[var(--smriti-surface-subtle)] border-[var(--smriti-border)] text-[var(--smriti-ink)]'
-              )}
-              title="Sleep timer"
-            >
-              <Timer size={12} className={sleepTimerRemainingSeconds ? 'text-[var(--smriti-emerald)]' : ''} />
-              <span className="tabular-nums">
-                {sleepTimerRemainingSeconds
-                  ? `${Math.ceil(sleepTimerRemainingSeconds / 60)}m`
-                  : 'Sleep'}
-              </span>
-            </button>
-
-            {/* Audio Engineering FX Pill */}
-            <button
-              type="button"
-              onClick={() => {
-                bridge.triggerHaptic('light');
-                setActiveModal('audio_fx');
-              }}
-              className={cn(
-                'py-1.5 px-2.5 rounded-full border text-[11px] font-semibold transition-micro active:scale-95 flex items-center gap-1 cursor-pointer',
-                audioEffects?.skipSilence ||
-                  audioEffects?.loudnessBoost ||
-                  (audioEffects?.eqPreset && audioEffects.eqPreset !== 'balanced')
-                  ? 'bg-[var(--smriti-surface-tint)] border-[var(--smriti-brand)] text-[var(--smriti-brand)] font-bold'
-                  : 'bg-[var(--smriti-surface)] hover:bg-[var(--smriti-surface-subtle)] border-[var(--smriti-border)] text-[var(--smriti-ink)]'
-              )}
-              title="Audio Engineering: Voice EQ, Skip Silence & Loudness"
-            >
-              <Sparkles size={12} className="text-[var(--smriti-saffron)]" />
-              <span>Audio FX</span>
-            </button>
-
-            {onAddBookmark && (
-              <button
-                type="button"
-                onClick={() => {
-                  bridge.triggerHaptic('medium');
-                  onAddBookmark(currentAudio.id, safePosition);
-                }}
-                className="py-1.5 px-2.5 rounded-full border border-[var(--smriti-border)] bg-[var(--smriti-surface)] hover:bg-[var(--smriti-surface-subtle)] text-[var(--smriti-ink)] text-[11px] font-semibold transition-micro active:scale-95 flex items-center gap-1 cursor-pointer"
-                title="Pin bookmark at current timestamp (B)"
-              >
-                <Bookmark size={12} className="text-[var(--smriti-gold)]" />
-                <span>Pin</span>
-              </button>
-            )}
-
-            {onOpenRecall && (
-              <button
-                type="button"
-                onClick={() => {
-                  bridge.triggerHaptic('light');
-                  onOpenRecall(currentAudio);
-                }}
-                className="py-1.5 px-2.5 rounded-full border border-[var(--smriti-border)] bg-[var(--smriti-surface)] hover:bg-[var(--smriti-surface-subtle)] text-[var(--smriti-ink)] text-[11px] font-semibold transition-micro active:scale-95 flex items-center gap-1 cursor-pointer"
-                title="Quick active recall assessment"
-              >
-                <Brain size={12} className="text-[var(--smriti-gold)]" />
-                <span>Recall</span>
-              </button>
-            )}
+          </footer>
+        </>
+      ) : (
+        /* Docked Slim Queue Mini-Transport Footer (Leaves 70%+ vertical space for Queue List) */
+        <footer className="w-full max-w-md mx-auto shrink-0 border-t border-[var(--smriti-border)] bg-[var(--smriti-surface)] z-10">
+          <div className="w-full h-0.5 bg-[var(--smriti-surface-subtle)]">
+            <div
+              className="h-full bg-[var(--smriti-saffron)] transition-all duration-150"
+              style={{ width: `${Math.min(100, Math.max(0, (currentDisplayPos / safeDuration) * 100))}%` }}
+            />
           </div>
+          <div className="px-4 py-2 flex items-center justify-between gap-2 text-[var(--smriti-ink)]">
+            <button
+              type="button"
+              onClick={handleShuffleAction}
+              className={cn(
+                'size-8 rounded-full flex items-center justify-center active:scale-90 transition-micro cursor-pointer',
+                isShuffled || isRepeatQueue
+                  ? 'text-[var(--smriti-emerald)] bg-[var(--smriti-surface-subtle)]'
+                  : 'text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-ink)]'
+              )}
+              aria-label="Toggle shuffle mode"
+              title="Shuffle queue"
+            >
+              <Shuffle size={15} />
+            </button>
 
-          {/* Queue & Playlists Toggle */}
-          <button
-            type="button"
-            onClick={() => {
-              bridge.triggerHaptic('light');
-              setViewMode((prev) => (prev === 'queue' ? 'player' : 'queue'));
-            }}
-            className={`size-10 flex items-center justify-center active:scale-95 transition-micro cursor-pointer rounded-full shrink-0 ${
-              viewMode === 'queue'
-                ? 'text-[var(--smriti-brand-ink)] bg-[var(--smriti-brand)] border border-[var(--smriti-brand)]'
-                : 'text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-ink)] hover:bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)] bg-[var(--smriti-surface)]'
-            }`}
-            aria-label="Queue and library"
-            title="Toggle playlist and queue"
-          >
-            <ListMusic size={18} />
-          </button>
-        </div>
-      </footer>
+            <button
+              type="button"
+              onClick={handlePrevious}
+              className="size-9 rounded-full flex items-center justify-center active:scale-90 hover:bg-[var(--smriti-surface-subtle)] transition-micro cursor-pointer"
+              aria-label="Previous track"
+              title="Previous track"
+            >
+              <SkipBack size={18} className="fill-current" />
+            </button>
+
+            <button
+              type="button"
+              onClick={handlePlayPause}
+              className="size-10 rounded-full bg-[var(--smriti-brand)] text-[var(--smriti-brand-ink)] flex items-center justify-center active:scale-90 shadow-sm cursor-pointer"
+              aria-label={isPlaying ? 'Pause' : 'Play'}
+              title={isPlaying ? 'Pause (Space)' : 'Play (Space)'}
+            >
+              {isPlaying ? (
+                <Pause size={18} className="fill-current" />
+              ) : (
+                <Play size={18} className="fill-current translate-x-0.5" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleNext}
+              className="size-9 rounded-full flex items-center justify-center active:scale-90 hover:bg-[var(--smriti-surface-subtle)] transition-micro cursor-pointer"
+              aria-label="Next track"
+              title="Next track"
+            >
+              <SkipForward size={18} className="fill-current" />
+            </button>
+
+            <button
+              type="button"
+              onClick={handleToggleRepeatMode}
+              className={cn(
+                'size-8 rounded-full flex items-center justify-center active:scale-90 transition-micro cursor-pointer relative',
+                repeatMode !== 'off'
+                  ? 'text-[var(--smriti-emerald)] bg-[var(--smriti-surface-subtle)]'
+                  : 'text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-ink)]'
+              )}
+              aria-label="Toggle repeat mode"
+              title={
+                repeatMode === 'one'
+                  ? 'Repeat One'
+                  : repeatMode === 'all'
+                  ? 'Repeat All'
+                  : 'Repeat Off'
+              }
+            >
+              {repeatMode === 'one' ? (
+                <Repeat1 size={15} className="text-[var(--smriti-emerald)]" />
+              ) : (
+                <Repeat size={15} className={repeatMode === 'all' ? 'text-[var(--smriti-emerald)]' : ''} />
+              )}
+              {repeatMode !== 'off' && (
+                <span className="absolute -bottom-0.5 text-[7px] font-mono font-bold uppercase text-[var(--smriti-emerald)]">
+                  {repeatMode === 'one' ? '1' : 'ALL'}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                bridge.triggerHaptic('light');
+                setViewMode('player');
+              }}
+              className="size-8 flex items-center justify-center active:scale-95 transition-micro cursor-pointer rounded-full text-[var(--smriti-brand-ink)] bg-[var(--smriti-brand)] border border-[var(--smriti-brand)]"
+              aria-label="Queue and library"
+              title="Toggle playlist and queue"
+            >
+              <ListMusic size={15} />
+            </button>
+          </div>
+        </footer>
+      )}
 
       {/* 5. STUDY TOOLS MODAL SHEET (Solid Matte Dimmer, Zero Blur, Unified Tokens) */}
       {activeModal !== 'none' && (

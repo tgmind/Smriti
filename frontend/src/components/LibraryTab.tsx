@@ -2294,10 +2294,10 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
     const offlineCount = subjectAudios.filter(a => a.is_downloaded_offline).length;
 
     return (
-      <div className="space-y-3.5 pb-36 pt-3 px-4 max-w-md mx-auto animate-in">
-        {/* 1. Unified Top Navigation Header: Back Arrow + Subject Icon + Bold Folder Name + Right Actions */}
-        <div className="space-y-2.5">
-          <div className="flex items-center justify-between gap-2">
+      <div className="space-y-2.5 pb-32 pt-2.5 px-4 max-w-md mx-auto animate-in">
+        {/* 1. Unified Compact Header: Back + Subject Icon + Folder Name + Inline Stats + Right Actions */}
+        <div className="space-y-2">
+          <div className="flex items-start justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0 flex-1">
               <button
                 type="button"
@@ -2314,10 +2314,47 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                 <SubjectIcon size={18} strokeWidth={2.2} />
               </div>
 
-              {/* Folder Name in wrap-safe bold typography */}
-              <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[var(--smriti-ink)] leading-tight line-clamp-2">
-                {selectedSubject.name}
-              </h1>
+              {/* Folder Name + Inline Compact Stats Strip (Zero Clipping) */}
+              <div className="min-w-0 flex-1">
+                <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-[var(--smriti-ink)] leading-tight line-clamp-2">
+                  {selectedSubject.name}
+                </h1>
+                <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] font-medium text-[var(--smriti-ink-muted)] tabular-nums">
+                  <span
+                    className="inline-flex items-center gap-1"
+                    title={`${subjectAudios.length} ${subjectAudios.length === 1 ? 'Note' : 'Notes'}`}
+                    aria-label={`${subjectAudios.length} ${subjectAudios.length === 1 ? 'Note' : 'Notes'}`}
+                  >
+                    <AudioLines size={11} className="opacity-70 shrink-0" />
+                    <span>{subjectAudios.length} {subjectAudios.length === 1 ? 'Note' : 'Notes'}</span>
+                  </span>
+
+                  <span aria-hidden="true">·</span>
+
+                  <span
+                    className="inline-flex items-center gap-1"
+                    title={`Total duration: ${formatDuration(totalSubjectDuration)}`}
+                    aria-label={`Total duration: ${formatDuration(totalSubjectDuration)} Total`}
+                  >
+                    <Clock size={11} className="opacity-70 shrink-0" />
+                    <span>{formatDuration(totalSubjectDuration)} Total</span>
+                  </span>
+
+                  {offlineCount > 0 && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span
+                        className="inline-flex items-center gap-1 text-[var(--smriti-emerald)] font-semibold"
+                        title={`${offlineCount} ${offlineCount === 1 ? 'Note' : 'Notes'} Offline`}
+                        aria-label={`${offlineCount} Offline`}
+                      >
+                        <CheckCircle2 size={11} className="shrink-0" />
+                        <span>{offlineCount} Offline</span>
+                      </span>
+                    </>
+                  )}
+                </div>
+              </div>
             </div>
 
             {/* Right Action Icons: Search Lens + Delete Folder */}
@@ -2384,39 +2421,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
           )}
         </div>
 
-        {/* 2. Aesthetic Folder Info Strip (Symbols + Minimalistic Text Labels) */}
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 py-1.5 text-xs font-medium text-slate-600 tabular-nums">
-          <span
-            className="flex items-center gap-1.5 text-slate-600"
-            title={`${subjectAudios.length} ${subjectAudios.length === 1 ? 'Note' : 'Notes'}`}
-            aria-label={`${subjectAudios.length} ${subjectAudios.length === 1 ? 'Note' : 'Notes'}`}
-          >
-            <AudioLines size={14} className="text-slate-400 shrink-0" />
-            <span>{subjectAudios.length} {subjectAudios.length === 1 ? 'Note' : 'Notes'}</span>
-          </span>
-
-          <span
-            className="flex items-center gap-1.5 text-slate-600"
-            title={`Total duration: ${formatDuration(totalSubjectDuration)}`}
-            aria-label={`Total duration: ${formatDuration(totalSubjectDuration)} Total`}
-          >
-            <Clock size={14} className="text-slate-400 shrink-0" />
-            <span>{formatDuration(totalSubjectDuration)} Total</span>
-          </span>
-
-          {offlineCount > 0 && (
-            <span
-              className="flex items-center gap-1.5 text-emerald-700 font-semibold"
-              title={`${offlineCount} ${offlineCount === 1 ? 'Note' : 'Notes'} Offline`}
-              aria-label={`${offlineCount} Offline`}
-            >
-              <CheckCircle2 size={14} className="text-emerald-600 shrink-0" />
-              <span>{offlineCount} Offline</span>
-            </span>
-          )}
-        </div>
-
-        {/* 3. Hero Action Toolbar (Play All, Upload, Record) */}
+        {/* 2. Compact Action Toolbar (Play All, Upload, Record) */}
         <div className="flex items-center gap-2 flex-wrap">
           {subjectAudios.length > 0 && (
             <button
@@ -2428,11 +2433,11 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
                   onPlayAudio(subjectAudios[0]);
                 }
               }}
-              className="h-9 px-4 rounded-full bg-slate-950 hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-2 transition-all active:scale-95 shadow-md shadow-slate-950/20 cursor-pointer"
+              className="h-8.5 px-3.5 rounded-full bg-slate-950 hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-1.5 transition-all active:scale-95 shadow-sm shadow-slate-950/15 cursor-pointer"
               title={`Play all ${selectedSubject.name} lessons`}
               aria-label={`Play all ${selectedSubject.name} lessons`}
             >
-              <Play size={14} fill="white" className="translate-x-0.5" />
+              <Play size={13} fill="white" className="translate-x-0.5" />
               <span>Play All</span>
             </button>
           )}
@@ -2440,7 +2445,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
           <button
             type="button"
             onClick={() => handleTriggerUpload(selectedSubject.id)}
-            className="h-9 px-3.5 rounded-full bg-white hover:bg-slate-50 text-slate-800 border border-slate-200/90 font-semibold text-xs flex items-center gap-1.5 transition-all active:scale-95 shadow-2xs cursor-pointer"
+            className="h-8.5 px-3 rounded-full bg-white hover:bg-slate-50 text-slate-800 border border-slate-200/90 font-semibold text-xs flex items-center gap-1.5 transition-all active:scale-95 shadow-2xs cursor-pointer"
             title={`Upload audio to ${selectedSubject.name}`}
           >
             <Upload size={13} className="text-emerald-600" />
@@ -2449,9 +2454,9 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
 
           <button
             onClick={onGoToRecord}
-            className="h-9 px-3.5 rounded-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 transition-all active:scale-95 shadow-2xs cursor-pointer"
+            className="h-8.5 px-3 rounded-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 transition-all active:scale-95 shadow-2xs cursor-pointer"
           >
-            <Plus size={14} strokeWidth={2.4} />
+            <Plus size={13} strokeWidth={2.4} />
             <span>Record</span>
           </button>
         </div>
@@ -2578,11 +2583,11 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
               </div>
             </Empty>
           ) : (
-            <div className="rounded-[24px] bg-[var(--smriti-surface)] border border-[var(--smriti-border)] shadow-xs divide-y divide-[var(--smriti-border)]/60">
+            <div className="rounded-2xl bg-[var(--smriti-surface)] border border-[var(--smriti-border)] shadow-xs divide-y divide-[var(--smriti-border)]/60">
               {/* Subtle internal list header row with compact music-player sort tabs */}
               <div
                 title={`${subjectAudios.length} audio notes`}
-                className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[10px] font-semibold uppercase tracking-wider text-[var(--smriti-ink-muted)] bg-[var(--smriti-surface)] rounded-t-[24px] border-b border-[var(--smriti-border)]/70"
+                className="px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[10px] font-semibold uppercase tracking-wider text-[var(--smriti-ink-muted)] bg-[var(--smriti-surface)] rounded-t-2xl border-b border-[var(--smriti-border)]/70"
               >
                 <div className="flex items-center gap-1.5 min-w-0">
                   <span className="truncate">{searchQuery.trim() ? 'Search Results' : 'Folder Tracks'}</span>

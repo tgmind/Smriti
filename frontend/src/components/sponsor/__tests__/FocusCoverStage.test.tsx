@@ -47,7 +47,9 @@ describe('Pre-Arranged AdSlot Architecture & Graceful Offline / Hero Fallback', 
 
     expect(html).toContain('data-ad-placement="player_cover"');
     expect(html).toContain('data-ad-mode="unconfigured_ready"');
-    expect(html).toContain('300×250 Ready');
+    expect(html).toContain('data-ad-size="300x250"');
+    expect(html).not.toContain('300×250 Ready');
+    expect(html).not.toContain('COVER AD SPACE');
     expect(html).toContain('14');
     expect(html).toContain('Verified Plays');
     expect(html).toContain('Sankhya');

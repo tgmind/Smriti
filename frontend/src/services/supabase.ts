@@ -211,6 +211,7 @@ export async function signInWithGoogleIdTokenNative(idToken: string): Promise<bo
 }
 
 export async function signOutSupabase(): Promise<void> {
+  clearSupabaseSyncCursor();
   if (!supabase?.auth?.signOut) return;
   try {
     await supabase.auth.signOut();
@@ -220,43 +221,290 @@ export async function signOutSupabase(): Promise<void> {
 }
 
 export interface BootstrappedWorkspace {
+  serverTime?: string;
+  hasChanges?: boolean;
   profile: Record<string, any> | null;
   settings: Partial<UserSettings> | null;
-  subjects: Subject[];
-  audioItems: AudioItem[];
+  subjects: Array<Subject & { deleted_at?: string | null }>;
+  audioItems: Array<AudioItem & { deleted_at?: string | null; updated_at?: string | null }>;
   revisionItems: RevisionItem[];
   dailyStats: DailyStudyStats[];
 }
 
+export interface WorkspaceDeltaPushPayload {
+  subjects?: Array<Partial<Subject> & { name: string }>;
+  audioUpserts?: Array<Partial<AudioItem> & { title?: string }>;
+  deletedAudioIds?: string[];
+  deletedDriveIds?: string[];
+  deletedSubjectIds?: string[];
+  revisions?: Array<Partial<RevisionItem> & { id: string }>;
+  settings?: UserSettings | null;
+}
+
+const SYNC_CURSOR_PREFIX = 'smriti_supabase_sync_cursor_';
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+let deltaRpcUnavailable = false;
+let inFlightBootstrap: Promise<BootstrappedWorkspace | null> | null = null;
+let inFlightDeltaPull: Promise<{
+  hasChanges: boolean;
+  serverTime?: string;
+  workspace: BootstrappedWorkspace | null;
+  authRequired?: boolean;
+}> | null = null;
+
+export function getSyncCursorStorageKey(userId?: string | null): string {
+  const uid = userId && userId.trim() ? userId.trim() : 'default';
+  return `${SYNC_CURSOR_PREFIX}${uid}`;
+}
+
+export function loadSupabaseSyncCursor(userId?: string | null): string | null {
+  if (typeof localStorage === 'undefined') return null;
+  try {
+    return localStorage.getItem(getSyncCursorStorageKey(userId));
+  } catch {
+    return null;
+  }
+}
+
+export function saveSupabaseSyncCursor(serverTime: string, userId?: string | null): void {
+  if (typeof localStorage === 'undefined' || !serverTime) return;
+  try {
+    localStorage.setItem(getSyncCursorStorageKey(userId), serverTime);
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function clearSupabaseSyncCursor(userId?: string | null): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    if (userId) {
+      localStorage.removeItem(getSyncCursorStorageKey(userId));
+      return;
+    }
+    const toRemove: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key && key.startsWith(SYNC_CURSOR_PREFIX)) {
+        toRemove.push(key);
+      }
+    }
+    toRemove.forEach((k) => localStorage.removeItem(k));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export async function getSupabaseSyncStatus(): Promise<'active' | 'auth_required' | 'unconfigured'> {
+  if (!isSupabaseConfigured || !supabase?.auth?.getSession) return 'unconfigured';
+  try {
+    const { data } = await supabase.auth.getSession();
+    return data?.session?.user ? 'active' : 'auth_required';
+  } catch {
+    return 'auth_required';
+  }
+}
+
+function normalizeBootstrappedPayload(data: any): BootstrappedWorkspace {
+  const normalizedSettings = data?.settings
+    ? {
+        ...data.settings,
+        theme_mode: data.settings.theme_mode === 'dark' ? ('dark' as const) : ('light' as const),
+      }
+    : null;
+
+  return {
+    serverTime: typeof data?.server_time === 'string' ? data.server_time : undefined,
+    hasChanges: typeof data?.has_changes === 'boolean' ? data.has_changes : true,
+    profile: data?.profile || null,
+    settings: normalizedSettings,
+    subjects: Array.isArray(data?.subjects) ? data.subjects : [],
+    audioItems: Array.isArray(data?.audio_items) ? data.audio_items : [],
+    revisionItems: Array.isArray(data?.revision_schedule) ? data.revision_schedule : [],
+    dailyStats: Array.isArray(data?.daily_statistics) ? data.daily_statistics : [],
+  };
+}
+
+function isRpcMissingError(error: any): boolean {
+  const code = String(error?.code || '');
+  const msg = String(error?.message || '').toLowerCase();
+  return (
+    code === '42883' ||
+    code === 'PGRST202' ||
+    msg.includes('could not find the function') ||
+    msg.includes('does not exist')
+  );
+}
+
 export async function bootstrapWorkspaceFromSupabase(): Promise<BootstrappedWorkspace | null> {
   if (!supabase?.rpc || !supabase?.auth?.getSession) return null;
+  if (inFlightBootstrap) return inFlightBootstrap;
+
+  inFlightBootstrap = (async () => {
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const userId = sessionData?.session?.user?.id;
+      if (!userId) {
+        return null;
+      }
+      const { data, error } = await supabase.rpc('rpc_bootstrap_user_workspace');
+      if (error || !data) {
+        return null;
+      }
+      const normalized = normalizeBootstrappedPayload(data);
+      if (normalized.serverTime) {
+        saveSupabaseSyncCursor(normalized.serverTime, userId);
+      }
+      return normalized;
+    } catch (err) {
+      console.warn('[Supabase] Workspace bootstrap notice:', err);
+      return null;
+    } finally {
+      inFlightBootstrap = null;
+    }
+  })();
+
+  return inFlightBootstrap;
+}
+
+/**
+ * Scalable incremental workspace pull:
+ * Sends `p_since` cursor (~85-byte no-op response when unchanged) and falls back cleanly
+ * to `rpc_bootstrap_user_workspace()` before migration `20261206000001` is applied.
+ */
+export async function pullWorkspaceDeltaFromSupabase(options?: {
+  forceFull?: boolean;
+}): Promise<{
+  hasChanges: boolean;
+  serverTime?: string;
+  workspace: BootstrappedWorkspace | null;
+  authRequired?: boolean;
+}> {
+  if (!supabase?.rpc || !supabase?.auth?.getSession) {
+    return { hasChanges: false, workspace: null };
+  }
+  if (inFlightDeltaPull && !options?.forceFull) {
+    return inFlightDeltaPull;
+  }
+
+  const run = async () => {
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const userId = sessionData?.session?.user?.id;
+      if (!userId) {
+        return { hasChanges: false, workspace: null, authRequired: true };
+      }
+
+      if (deltaRpcUnavailable) {
+        const full = await bootstrapWorkspaceFromSupabase();
+        return { hasChanges: Boolean(full), serverTime: full?.serverTime, workspace: full };
+      }
+
+      const since = options?.forceFull ? null : loadSupabaseSyncCursor(userId);
+      const { data, error } = await supabase.rpc('rpc_pull_workspace_changes', {
+        p_since: since,
+      });
+
+      if (error) {
+        if (isRpcMissingError(error)) {
+          deltaRpcUnavailable = true;
+          const full = await bootstrapWorkspaceFromSupabase();
+          return { hasChanges: Boolean(full), serverTime: full?.serverTime, workspace: full };
+        }
+        return { hasChanges: false, workspace: null };
+      }
+
+      if (!data) {
+        return { hasChanges: false, workspace: null };
+      }
+
+      const serverTime = typeof data.server_time === 'string' ? data.server_time : undefined;
+      if (serverTime) {
+        saveSupabaseSyncCursor(serverTime, userId);
+      }
+
+      if (data.has_changes === false) {
+        return { hasChanges: false, serverTime, workspace: null };
+      }
+
+      const workspace = normalizeBootstrappedPayload(data);
+      return { hasChanges: true, serverTime, workspace };
+    } catch (err) {
+      console.warn('[Supabase] Incremental workspace pull notice:', err);
+      return { hasChanges: false, workspace: null };
+    } finally {
+      inFlightDeltaPull = null;
+    }
+  };
+
+  if (!options?.forceFull) {
+    inFlightDeltaPull = run();
+    return inFlightDeltaPull;
+  }
+  return run();
+}
+
+/**
+ * Single-roundtrip batched workspace mutation push (upserts subjects, audio metadata/favorites/bookmarks,
+ * tombstones deleted IDs, reviews, and user settings atomically).
+ */
+export async function pushWorkspaceDeltaToSupabase(
+  delta: WorkspaceDeltaPushPayload
+): Promise<{ ok: boolean; serverTime?: string; skippedAuth?: boolean }> {
+  if (!supabase?.auth?.getSession) {
+    return { ok: false };
+  }
+
   try {
     const { data: sessionData } = await supabase.auth.getSession();
-    if (!sessionData?.session?.user) {
-      return null;
+    const userId = sessionData?.session?.user?.id;
+    if (!userId) {
+      return { ok: false, skippedAuth: true };
     }
-    const { data, error } = await supabase.rpc('rpc_bootstrap_user_workspace');
-    if (error || !data) {
-      return null;
-    }
-    const normalizedSettings = data.settings
-      ? {
-          ...data.settings,
-          theme_mode: data.settings.theme_mode === 'dark' ? 'dark' as const : 'light' as const,
-        }
-      : null;
 
-    return {
-      profile: data.profile || null,
-      settings: normalizedSettings,
-      subjects: Array.isArray(data.subjects) ? data.subjects : [],
-      audioItems: Array.isArray(data.audio_items) ? data.audio_items : [],
-      revisionItems: Array.isArray(data.revision_schedule) ? data.revision_schedule : [],
-      dailyStats: Array.isArray(data.daily_statistics) ? data.daily_statistics : [],
-    };
+    const uuidDeletedAudioIds = (delta.deletedAudioIds || []).filter((id) => UUID_REGEX.test(id));
+    const uuidDeletedSubjectIds = (delta.deletedSubjectIds || []).filter((id) => UUID_REGEX.test(id));
+    const driveDeletedIds = (delta.deletedDriveIds || []).filter(Boolean);
+
+    if (!deltaRpcUnavailable && supabase.rpc) {
+      const { data, error } = await supabase.rpc('rpc_sync_workspace_delta', {
+        p_subjects: delta.subjects || [],
+        p_audio_upserts: delta.audioUpserts || [],
+        p_deleted_audio_ids: uuidDeletedAudioIds,
+        p_deleted_drive_ids: driveDeletedIds,
+        p_deleted_subject_ids: uuidDeletedSubjectIds,
+        p_revisions: delta.revisions || [],
+        p_settings: delta.settings || null,
+      });
+
+      if (!error) {
+        const serverTime = typeof data?.server_time === 'string' ? data.server_time : undefined;
+        return { ok: true, serverTime };
+      }
+
+      if (!isRpcMissingError(error)) {
+        console.warn('[Supabase] rpc_sync_workspace_delta error:', error.message);
+        return { ok: false };
+      }
+      deltaRpcUnavailable = true;
+    }
+
+    // Legacy fallback before migration 20261206000001 is applied
+    if (delta.settings) {
+      await saveUserSettingsToSupabase(delta.settings);
+    }
+    if (delta.revisions) {
+      for (const rev of delta.revisions) {
+        if (typeof rev.last_rating === 'number' && UUID_REGEX.test(rev.id)) {
+          await submitRecallReviewInSupabase(rev.id, rev.last_rating);
+        }
+      }
+    }
+    return { ok: true };
   } catch (err) {
-    console.warn('[Supabase] Workspace bootstrap notice:', err);
-    return null;
+    console.warn('[Supabase] pushWorkspaceDeltaToSupabase exception:', err);
+    return { ok: false };
   }
 }
 
@@ -267,22 +515,33 @@ export async function saveUserSettingsToSupabase(settings: UserSettings): Promis
     const userId = sessionData?.session?.user?.id;
     if (!userId) return false;
 
-    const { error } = await supabase
+    const basePayload = {
+      user_id: userId,
+      daily_listening_goal_minutes: settings.daily_listening_goal_minutes,
+      default_playback_speed: settings.default_playback_speed,
+      auto_rewind_seconds: settings.auto_rewind_seconds,
+      cache_limit_mb: settings.cache_limit_mb,
+      theme_mode: settings.theme_mode,
+      offline_sync_wifi_only: settings.offline_sync_wifi_only,
+      updated_at: new Date().toISOString(),
+    };
+
+    const { error } = await supabase.from('user_settings').upsert(
+      {
+        ...basePayload,
+        show_mobile_data_meter: settings.show_mobile_data_meter ?? true,
+        audio_effects: settings.audio_effects ?? DEFAULT_USER_SETTINGS.audio_effects,
+      },
+      { onConflict: 'user_id' }
+    );
+
+    if (!error) return true;
+
+    // Fallback if optional v2.1 columns haven't been migrated yet
+    const { error: legacyError } = await supabase
       .from('user_settings')
-      .upsert(
-        {
-          user_id: userId,
-          daily_listening_goal_minutes: settings.daily_listening_goal_minutes,
-          default_playback_speed: settings.default_playback_speed,
-          auto_rewind_seconds: settings.auto_rewind_seconds,
-          cache_limit_mb: settings.cache_limit_mb,
-          theme_mode: settings.theme_mode,
-          offline_sync_wifi_only: settings.offline_sync_wifi_only,
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: 'user_id' }
-      );
-    return !error;
+      .upsert(basePayload, { onConflict: 'user_id' });
+    return !legacyError;
   } catch {
     return false;
   }
@@ -374,16 +633,16 @@ export async function recordVerifiedListenInSupabase(params: {
   completionPct: number;
   isCompleted: boolean;
   speed: number;
-}): Promise<{ playCount: number | null; deduplicated?: boolean }> {
-  if (!supabase) return { playCount: null };
+}): Promise<{ playCount: number | null; deduplicated?: boolean; synced?: boolean; authRequired?: boolean }> {
+  if (!supabase) return { playCount: null, synced: false };
 
   try {
     const sessionData = supabase.auth?.getSession ? (await supabase.auth.getSession()).data : null;
     if (!sessionData?.session?.user) {
-      return { playCount: null };
+      return { playCount: null, synced: false, authRequired: true };
     }
 
-    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(params.audio.id);
+    const isUuid = UUID_REGEX.test(params.audio.id);
 
     const { data, error } = await supabase.rpc('rpc_record_verified_listen', {
       p_event_id: params.eventId,
@@ -404,20 +663,24 @@ export async function recordVerifiedListenInSupabase(params: {
 
     if (error) {
       // Fallback to legacy RPC only if migration 20261130000001 has not been applied yet
-      if (params.isCompleted) {
+      if (isRpcMissingError(error) && params.isCompleted) {
         const legacyCount = await incrementAudioPlayCountInSupabase(params.audio, 1);
-        return { playCount: legacyCount };
+        return {
+          playCount: legacyCount,
+          synced: typeof legacyCount === 'number',
+        };
       }
-      return { playCount: null };
+      return { playCount: null, synced: false };
     }
 
     return {
       playCount: typeof data?.play_count === 'number' ? data.play_count : null,
       deduplicated: Boolean(data?.deduplicated),
+      synced: true,
     };
   } catch (err) {
     console.warn('[Supabase] recordVerifiedListenInSupabase exception:', err);
-    return { playCount: null };
+    return { playCount: null, synced: false };
   }
 }
 

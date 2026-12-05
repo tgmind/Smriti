@@ -8,6 +8,8 @@ import { getPlayCountTheme } from '../../utils/playCountColor';
 export interface AdSlotProps {
   placement: AdPlacement;
   className?: string;
+  /** Whether to display Subject & Play Count inside the fallback cover (false inside FullScreenPlayer to avoid repetition) */
+  showSanctuaryTelemetry?: boolean;
   /** Track context for offline / Focus Pass Sanctuary fallback in `player_cover` */
   focusContext?: {
     title: string;
@@ -22,6 +24,7 @@ export interface AdSlotProps {
 export const AdSlot: React.FC<AdSlotProps> = ({
   placement,
   className = '',
+  showSanctuaryTelemetry = true,
   focusContext,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -130,27 +133,26 @@ export const AdSlot: React.FC<AdSlotProps> = ({
         ref={containerRef}
         data-ad-placement="player_cover"
         data-ad-mode={renderMode}
-        className={`w-full max-w-[336px] mx-auto my-2 ${className}`}
+        data-ad-size="300x250"
+        className={`w-full max-w-[336px] mx-auto ${className}`}
       >
-        {/* Discreet Sponsored / Sanctuary micro-label with clear breathing space above controls */}
-        <div className="flex items-center justify-between px-1 mb-1.5">
-          <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--smriti-ink-muted)]">
-            {renderMode === 'adsense' || renderMode === 'admob'
-              ? 'Sponsored'
-              : renderMode === 'focus_pass_active'
-              ? 'Focus Pass · Ad-Free'
-              : !isOnline
-              ? 'Offline Sanctuary'
-              : 'Study Focus · Cover Ad Space'}
-          </span>
-          {renderMode === 'unconfigured_ready' && (
-            <span className="text-[10px] font-mono text-[var(--smriti-ink-muted)]">
-              300×250 Ready
+        {/* Clean status header only when Sponsored, Focus Pass Active, or Offline */}
+        {(renderMode === 'adsense' ||
+          renderMode === 'admob' ||
+          renderMode === 'focus_pass_active' ||
+          !isOnline) && (
+          <div className="flex items-center justify-between px-1 mb-1">
+            <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--smriti-ink-muted)]">
+              {renderMode === 'adsense' || renderMode === 'admob'
+                ? 'Sponsored'
+                : renderMode === 'focus_pass_active'
+                ? 'Focus Pass · Ad-Free'
+                : 'Offline Sanctuary'}
             </span>
-          )}
-        </div>
+          </div>
+        )}
 
-        <div className="relative w-full min-h-[224px] sm:min-h-[250px] rounded-2xl border border-[var(--smriti-border)] bg-[var(--smriti-surface)] shadow-xs overflow-hidden flex flex-col items-center justify-center p-4">
+        <div className="relative w-full min-h-[164px] sm:min-h-[210px] rounded-2xl border border-[var(--smriti-border)] bg-[var(--smriti-surface)] shadow-xs overflow-hidden flex flex-col items-center justify-center p-4">
           {renderMode === 'adsense' ? (
             <ins
               className="adsbygoogle block w-[300px] h-[250px]"
@@ -160,48 +162,65 @@ export const AdSlot: React.FC<AdSlotProps> = ({
           ) : renderMode === 'admob' ? (
             <div className="w-[300px] h-[250px]" aria-label="Sponsored cover space" />
           ) : (
-            /* Graceful Sanctuary Fallback (Offline / Focus Pass / Pre-Arranged before Ad IDs linked) */
-            <div className="relative w-full h-full flex flex-col items-center justify-center text-center px-3 py-2">
+            /* Graceful Sanctuary Cover Artwork (Mandala Stage without repeating Subject or Play Count inside Player) */
+            <div className="relative w-full h-full flex flex-col items-center justify-center text-center px-3 py-1">
               <div
-                className={`absolute inset-0 flex items-center justify-center pointer-events-none opacity-[0.08] ${
-                  focusContext?.isPlaying ? 'animate-spin-slow' : ''
+                className={`flex items-center justify-center pointer-events-none transition-opacity ${
+                  showSanctuaryTelemetry
+                    ? `absolute inset-0 opacity-[0.08] ${
+                        focusContext?.isPlaying ? 'animate-spin-slow' : ''
+                      }`
+                    : `${focusContext?.isPlaying ? 'animate-spin-slow opacity-25' : 'opacity-15'}`
                 }`}
               >
-                <SacredMandala className="w-44 h-44" />
+                <SacredMandala
+                  className={showSanctuaryTelemetry ? 'w-44 h-44' : 'w-28 h-28 sm:w-36 sm:h-36'}
+                />
               </div>
 
-              <div className="relative z-10 flex flex-col items-center gap-2 max-w-[260px]">
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)] text-[10px] font-semibold uppercase tracking-wider text-[var(--smriti-ink-muted)]">
+              <div
+                className={`relative z-10 flex flex-col items-center gap-1.5 max-w-[260px] ${
+                  showSanctuaryTelemetry ? '' : '-mt-3'
+                }`}
+              >
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)] text-[10px] font-semibold uppercase tracking-wider text-[var(--smriti-ink-muted)]">
                   {!isOnline ? (
                     <>
-                      <WifiOff size={11} />
+                      <WifiOff size={10} />
                       <span>Offline Study Mode</span>
                     </>
                   ) : renderMode === 'focus_pass_active' ? (
                     <>
-                      <Sparkles size={11} className="text-[var(--smriti-gold)]" />
+                      <Sparkles size={10} className="text-[var(--smriti-gold)]" />
                       <span>Focus Sanctuary</span>
+                    </>
+                  ) : showSanctuaryTelemetry ? (
+                    <>
+                      <Volume2 size={10} className="text-[var(--smriti-saffron)]" />
+                      <span>{focusContext?.subjectName || 'Active Listening'}</span>
                     </>
                   ) : (
                     <>
-                      <Volume2 size={11} className="text-[var(--smriti-saffron)]" />
-                      <span>{focusContext?.subjectName || 'Active Listening'}</span>
+                      <Volume2 size={10} className="text-[var(--smriti-saffron)]" />
+                      <span>{focusContext?.isPlaying ? 'Deep Focus Active' : 'Ready to Study'}</span>
                     </>
                   )}
                 </div>
 
-                <div className="flex flex-col items-center">
-                  <span className="font-mono text-4xl font-bold tabular-nums tracking-tight text-[var(--smriti-ink)]">
-                    {playCount}
-                  </span>
-                  <span className="text-[11px] font-semibold text-[var(--smriti-ink-muted)] mt-0.5">
-                    {playCount === 1 ? 'Verified Play' : 'Verified Plays'} ·{' '}
-                    <span style={{ color: playTheme.hex }}>{playTheme.label}</span>
-                  </span>
-                </div>
+                {showSanctuaryTelemetry && (
+                  <div className="flex flex-col items-center">
+                    <span className="font-mono text-4xl font-bold tabular-nums tracking-tight text-[var(--smriti-ink)]">
+                      {playCount}
+                    </span>
+                    <span className="text-[11px] font-semibold text-[var(--smriti-ink-muted)] mt-0.5">
+                      {playCount === 1 ? 'Verified Play' : 'Verified Plays'} ·{' '}
+                      <span style={{ color: playTheme.hex }}>{playTheme.label}</span>
+                    </span>
+                  </div>
+                )}
 
                 {(terms.length > 0 || bookmarksCount > 0) && (
-                  <div className="flex flex-wrap items-center justify-center gap-1.5 mt-1">
+                  <div className="flex flex-wrap items-center justify-center gap-1 mt-0.5">
                     {terms.map((term) => (
                       <span
                         key={term}

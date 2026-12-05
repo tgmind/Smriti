@@ -17,7 +17,12 @@ import {
   RefreshCw
 } from 'lucide-react';
 import { UserSettings, StorageOverview, AudioItem, RevisionItem, DailyStudyStats } from '../types';
-import { exportDataAsJSON, exportDataAsCSV } from '../services/supabase';
+import {
+  exportDataAsJSON,
+  exportDataAsCSV,
+  getSupabaseSyncStatus,
+  signInWithGooglePKCE
+} from '../services/supabase';
 import { bridge } from '../services/bridge';
 import { toastService } from '../services/toastService';
 import { GoogleDriveStorage } from './GoogleDriveStorage';
@@ -78,6 +83,19 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
 
   const [showClearModal, setShowClearModal] = useState<boolean>(false);
   const [isClearing, setIsClearing] = useState<boolean>(false);
+  const [cloudSyncStatus, setCloudSyncStatus] = useState<'active' | 'auth_required' | 'unconfigured'>('unconfigured');
+
+  useEffect(() => {
+    let active = true;
+    getSupabaseSyncStatus()
+      .then((status) => {
+        if (active) setCloudSyncStatus(status);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [isDriveConnected]);
 
   useEffect(() => {
     if (focusSection !== 'data-meter') return;
@@ -254,6 +272,28 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
               ? profile?.email || 'Google Drive Connected'
               : 'Offline Mode • Local Storage'}
           </p>
+          {isDriveConnected && cloudSyncStatus !== 'unconfigured' && (
+            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+              {cloudSyncStatus === 'active' ? (
+                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[var(--smriti-emerald)]">
+                  <span className="size-1.5 rounded-full bg-[var(--smriti-emerald)]" />
+                  Cross-session Cloud Sync active
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    signInWithGooglePKCE().catch((err) => {
+                      toastService.danger('Cloud Sync Sign-In', err?.message || 'Unable to start sign-in');
+                    });
+                  }}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[var(--smriti-saffron)]/12 text-[var(--smriti-saffron)] border border-[var(--smriti-saffron)]/30 hover:bg-[var(--smriti-saffron)]/20 transition-colors cursor-pointer"
+                >
+                  Link Cross-Device Cloud Sync →
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
 

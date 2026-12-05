@@ -7,7 +7,6 @@ import {
   Bookmark,
   Star,
   Loader2,
-  Download,
 } from 'lucide-react';
 import { AudioItem } from '../../types';
 import { formatDuration } from '../../services/learningEngine';
@@ -53,7 +52,6 @@ export const TrackRow: React.FC<TrackRowProps> = ({
   onPointerCancel,
   onClick,
   onToggleFavorite,
-  onToggleOffline,
   onOpenMenu,
 }) => {
   const formattedIndex = String(index + 1).padStart(2, '0');
@@ -69,7 +67,7 @@ export const TrackRow: React.FC<TrackRowProps> = ({
       onPointerCancel={onPointerCancel}
       onClick={onClick}
       aria-label={isCurrent && isPlaying ? `Pause ${audio.title}` : `Play ${audio.title}`}
-      className={`group grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-2.5 px-3.5 py-2.5 transition-colors select-none cursor-pointer ${
+      className={`group grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-2 px-3 py-2 transition-colors select-none cursor-pointer ${
         isLast ? 'rounded-b-2xl' : ''
       } ${
         isCurrent
@@ -116,14 +114,14 @@ export const TrackRow: React.FC<TrackRowProps> = ({
       {/* Column 2: Wrap-Safe Title + Clean Compact Music-Player Metadata Line */}
       <div className="min-w-0">
         <h4
-          className={`text-[13.5px] font-bold leading-snug line-clamp-2 ${
+          className={`text-[13px] font-bold leading-snug line-clamp-2 ${
             isCurrent ? 'text-[var(--smriti-saffron)]' : 'text-[var(--smriti-ink)]'
           }`}
         >
           {audio.title}
         </h4>
 
-        <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] font-medium text-[var(--smriti-ink-muted)] tabular-nums">
+        <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0 text-[10.5px] font-medium text-[var(--smriti-ink-muted)] tabular-nums leading-tight">
           <span>{formatDuration(audio.duration_seconds)}</span>
           <span aria-hidden="true">·</span>
           <span>{formatFileSize(audio.file_size_bytes)}</span>
@@ -180,29 +178,12 @@ export const TrackRow: React.FC<TrackRowProps> = ({
                 onToggleFavorite(e);
               }}
               aria-label={audio.is_favorite ? `Unfavorite ${audio.title}` : `Favorite ${audio.title}`}
-              className="size-8 rounded-lg flex items-center justify-center text-[var(--smriti-ink-muted)] hover:text-amber-500 hover:bg-[var(--smriti-surface-subtle)] transition-colors cursor-pointer shrink-0"
+              className="size-7 rounded-lg flex items-center justify-center text-[var(--smriti-ink-muted)] hover:text-amber-500 hover:bg-[var(--smriti-surface-subtle)] transition-colors cursor-pointer shrink-0"
             >
               <Star
                 size={14}
                 className={audio.is_favorite ? 'fill-amber-400 text-amber-500' : 'text-[var(--smriti-ink-muted)] opacity-60 hover:opacity-100'}
               />
-            </button>
-          )}
-          {onToggleOffline && audio.google_drive_file_id && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onToggleOffline(e);
-              }}
-              aria-label={audio.is_downloaded_offline ? `Remove offline copy of ${audio.title}` : `Download ${audio.title} offline`}
-              className={`size-7 rounded-full hidden sm:flex items-center justify-center transition-colors cursor-pointer ${
-                audio.is_downloaded_offline
-                  ? 'text-[var(--smriti-emerald)]'
-                  : 'text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-ink)]'
-              }`}
-            >
-              <Download size={13} />
             </button>
           )}
           <button
@@ -214,9 +195,9 @@ export const TrackRow: React.FC<TrackRowProps> = ({
             title="More actions"
             aria-haspopup="menu"
             aria-label={`More actions for ${audio.title}`}
-            className="size-8 rounded-full flex items-center justify-center text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-ink)] hover:bg-[var(--smriti-surface-subtle)] transition-colors cursor-pointer"
+            className="size-7 rounded-full flex items-center justify-center text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-ink)] hover:bg-[var(--smriti-surface-subtle)] transition-colors cursor-pointer shrink-0"
           >
-            <MoreVertical size={15} />
+            <MoreVertical size={14} />
           </button>
         </div>
       )}
