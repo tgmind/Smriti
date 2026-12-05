@@ -178,66 +178,65 @@ export const AdSlot: React.FC<AdSlotProps> = ({
                 />
               </div>
 
-              <div
-                className={`relative z-10 flex flex-col items-center gap-1.5 max-w-[260px] ${
-                  showSanctuaryTelemetry ? '' : '-mt-3'
-                }`}
-              >
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)] text-[10px] font-semibold uppercase tracking-wider text-[var(--smriti-ink-muted)]">
-                  {!isOnline ? (
-                    <>
-                      <WifiOff size={10} />
-                      <span>Offline Study Mode</span>
-                    </>
-                  ) : renderMode === 'focus_pass_active' ? (
-                    <>
-                      <Sparkles size={10} className="text-[var(--smriti-gold)]" />
-                      <span>Focus Sanctuary</span>
-                    </>
-                  ) : showSanctuaryTelemetry ? (
-                    <>
-                      <Volume2 size={10} className="text-[var(--smriti-saffron)]" />
-                      <span>{focusContext?.subjectName || 'Active Listening'}</span>
-                    </>
-                  ) : (
-                    <>
-                      <Volume2 size={10} className="text-[var(--smriti-saffron)]" />
-                      <span>{focusContext?.isPlaying ? 'Deep Focus Active' : 'Ready to Study'}</span>
-                    </>
+              {(showSanctuaryTelemetry || !isOnline || renderMode === 'focus_pass_active' || terms.length > 0 || bookmarksCount > 0) && (
+                <div
+                  className={`relative z-10 flex flex-col items-center gap-1.5 max-w-[260px] ${
+                    showSanctuaryTelemetry ? '' : '-mt-3'
+                  }`}
+                >
+                  {(showSanctuaryTelemetry || !isOnline || renderMode === 'focus_pass_active') && (
+                    <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)] text-[10px] font-semibold uppercase tracking-wider text-[var(--smriti-ink-muted)]">
+                      {!isOnline ? (
+                        <>
+                          <WifiOff size={10} />
+                          <span>Offline Study Mode</span>
+                        </>
+                      ) : renderMode === 'focus_pass_active' ? (
+                        <>
+                          <Sparkles size={10} className="text-[var(--smriti-gold)]" />
+                          <span>Focus Sanctuary</span>
+                        </>
+                      ) : (
+                        <>
+                          <Volume2 size={10} className="text-[var(--smriti-saffron)]" />
+                          <span>{focusContext?.subjectName || 'Active Listening'}</span>
+                        </>
+                      )}
+                    </div>
+                  )}
+
+                  {showSanctuaryTelemetry && (
+                    <div className="flex flex-col items-center">
+                      <span className="font-mono text-4xl font-bold tabular-nums tracking-tight text-[var(--smriti-ink)]">
+                        {playCount}
+                      </span>
+                      <span className="text-[11px] font-semibold text-[var(--smriti-ink-muted)] mt-0.5">
+                        {playCount === 1 ? 'Verified Play' : 'Verified Plays'} ·{' '}
+                        <span style={{ color: playTheme.hex }}>{playTheme.label}</span>
+                      </span>
+                    </div>
+                  )}
+
+                  {(terms.length > 0 || bookmarksCount > 0) && (
+                    <div className="flex flex-wrap items-center justify-center gap-1 mt-0.5">
+                      {terms.map((term) => (
+                        <span
+                          key={term}
+                          className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-[var(--smriti-surface-tint)] border border-[var(--smriti-border)] text-[var(--smriti-ink-muted)]"
+                        >
+                          {term}
+                        </span>
+                      ))}
+                      {bookmarksCount > 0 && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium bg-[var(--smriti-surface-tint)] border border-[var(--smriti-border)] text-[var(--smriti-gold)]">
+                          <Bookmark size={10} />
+                          {bookmarksCount}
+                        </span>
+                      )}
+                    </div>
                   )}
                 </div>
-
-                {showSanctuaryTelemetry && (
-                  <div className="flex flex-col items-center">
-                    <span className="font-mono text-4xl font-bold tabular-nums tracking-tight text-[var(--smriti-ink)]">
-                      {playCount}
-                    </span>
-                    <span className="text-[11px] font-semibold text-[var(--smriti-ink-muted)] mt-0.5">
-                      {playCount === 1 ? 'Verified Play' : 'Verified Plays'} ·{' '}
-                      <span style={{ color: playTheme.hex }}>{playTheme.label}</span>
-                    </span>
-                  </div>
-                )}
-
-                {(terms.length > 0 || bookmarksCount > 0) && (
-                  <div className="flex flex-wrap items-center justify-center gap-1 mt-0.5">
-                    {terms.map((term) => (
-                      <span
-                        key={term}
-                        className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-[var(--smriti-surface-tint)] border border-[var(--smriti-border)] text-[var(--smriti-ink-muted)]"
-                      >
-                        {term}
-                      </span>
-                    ))}
-                    {bookmarksCount > 0 && (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium bg-[var(--smriti-surface-tint)] border border-[var(--smriti-border)] text-[var(--smriti-gold)]">
-                        <Bookmark size={10} />
-                        {bookmarksCount}
-                      </span>
-                    )}
-                  </div>
-                )}
-              </div>
+              )}
             </div>
           )}
         </div>

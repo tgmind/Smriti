@@ -139,4 +139,34 @@ describe('ProgressTab Verified Play Count Mastery Component', () => {
     expect(html).toContain('No tracks in this category');
     expect(html).toContain('Upload or record study notes to begin your memorization journey');
   });
+
+  it('calculates Subject Retention using track breadth and individual play counts (prevents single-track inflation)', () => {
+    const skewedSingleTrack: AudioItem[] = [
+      { ...mockAudioItems[0], id: 'skew-1', subject_name: 'Physics', play_count: 80 },
+      { ...mockAudioItems[0], id: 'skew-2', subject_name: 'Physics', play_count: 0 },
+      { ...mockAudioItems[0], id: 'skew-3', subject_name: 'Physics', play_count: 0 },
+      { ...mockAudioItems[0], id: 'skew-4', subject_name: 'Physics', play_count: 0 },
+    ];
+
+    const balancedMultiTrack: AudioItem[] = [
+      { ...mockAudioItems[1], id: 'bal-1', subject_name: 'Chemistry', play_count: 50 },
+      { ...mockAudioItems[1], id: 'bal-2', subject_name: 'Chemistry', play_count: 50 },
+      { ...mockAudioItems[1], id: 'bal-3', subject_name: 'Chemistry', play_count: 50 },
+      { ...mockAudioItems[1], id: 'bal-4', subject_name: 'Chemistry', play_count: 50 },
+    ];
+
+    const html = renderToString(
+      <ProgressTab
+        audioItems={[...skewedSingleTrack, ...balancedMultiTrack]}
+        dailyStats={[]}
+      />
+    ).replace(/<!-- -->/g, '');
+
+    // Balanced multi-track subject should be listed first with 4/4 tracks and higher retention than single-track-only subject
+    expect(html).toContain('4/4 tracks');
+    expect(html).toContain('1/4 tracks');
+    expect(html.indexOf('Chemistry')).toBeLessThan(html.indexOf('Physics'));
+    expect(html).toContain('role="tablist"');
+    expect(html).toContain('no-scrollbar');
+  });
 });

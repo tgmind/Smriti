@@ -116,7 +116,7 @@ export function getVedicCategoryTheme(
       return {
         category: 'mastered',
         label: 'Learned by Heart',
-        labelDevanagari: 'संस्मृत',
+        labelDevanagari: 'Mastered',
         hex: '#166534',
         textColor: 'text-green-800',
         bgColor: 'bg-green-50',
@@ -127,7 +127,7 @@ export function getVedicCategoryTheme(
       return {
         category: 'needs_revision',
         label: 'Needs Revision',
-        labelDevanagari: 'पुनरावर्तन',
+        labelDevanagari: 'Revision Due',
         hex: '#EA580C',
         textColor: 'text-orange-600',
         bgColor: 'bg-orange-50',
@@ -138,7 +138,7 @@ export function getVedicCategoryTheme(
       return {
         category: 'new',
         label: 'Unheard',
-        labelDevanagari: 'नवीन',
+        labelDevanagari: 'New',
         hex: '#64748B',
         textColor: 'text-slate-600',
         bgColor: 'bg-slate-50',
@@ -150,7 +150,7 @@ export function getVedicCategoryTheme(
       return {
         category: 'learning',
         label: 'Currently Learning',
-        labelDevanagari: 'अभ्यासशील',
+        labelDevanagari: 'Learning',
         hex: '#CA8A04',
         textColor: 'text-amber-700',
         bgColor: 'bg-amber-50',

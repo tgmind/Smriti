@@ -71,4 +71,18 @@ describe('PlayCountService Local Cache & Merge Rules', () => {
     playCountService.mergeAudioItem({ ...baseAudio, play_count: 42 });
     expect(playCountService.getPlayCount('other-id', 'drive-file-1')).toBe(42);
   });
+
+  it('markTrackInMemory elevates tracks under 50 plays to In Memory (50 plays) and preserves higher counts', async () => {
+    const lowAudio: AudioItem = { ...baseAudio, id: 'aud-low', google_drive_file_id: 'drv-low', play_count: 12 };
+    const promoted = await playCountService.markTrackInMemory(lowAudio, 50, { syncSupabase: false });
+    expect(promoted.previousCount).toBe(12);
+    expect(promoted.newCount).toBe(50);
+    expect(promoted.addedPlays).toBe(38);
+    expect(playCountService.getPlayCount('aud-low')).toBe(50);
+
+    const masteredAudio: AudioItem = { ...baseAudio, id: 'aud-high', google_drive_file_id: 'drv-high', play_count: 74 };
+    const untouched = await playCountService.markTrackInMemory(masteredAudio, 50, { syncSupabase: false });
+    expect(untouched.newCount).toBe(74);
+    expect(untouched.addedPlays).toBe(0);
+  });
 });

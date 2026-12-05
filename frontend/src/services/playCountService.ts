@@ -170,6 +170,52 @@ class PlayCountService {
   }
 
   /**
+   * Marks an audio track as "Learned" by elevating its play_count into the "In Memory" tier (>= 50 plays)
+   * and persisting both locally and in Supabase via incremental delta sync.
+   */
+  public async markTrackInMemory(
+    audio: AudioItem,
+    targetMinCount = 50,
+    options?: { syncSupabase?: boolean }
+  ): Promise<{ previousCount: number; newCount: number; addedPlays: number }> {
+    if (!this.initialized) this.loadFromStorage();
+
+    const previousCount = Math.max(
+      audio.play_count || 0,
+      this.getPlayCount(audio.id, audio.google_drive_file_id)
+    );
+    const newCount = Math.max(targetMinCount, previousCount);
+    const addedPlays = Math.max(0, newCount - previousCount);
+    const nowIso = new Date().toISOString();
+
+    if (addedPlays > 0 || !this.memoryCache.has(audio.id)) {
+      this.memoryCache.set(audio.id, { playCount: newCount, lastPlayedAt: nowIso });
+      if (audio.google_drive_file_id) {
+        this.memoryCache.set(audio.google_drive_file_id, { playCount: newCount, lastPlayedAt: nowIso });
+      }
+      this.persistToStorage();
+    }
+
+    if (addedPlays > 0 && options?.syncSupabase !== false) {
+      incrementAudioPlayCountInSupabase(audio, addedPlays)
+        .then((serverUpdatedCount) => {
+          if (typeof serverUpdatedCount === 'number' && serverUpdatedCount > newCount) {
+            this.memoryCache.set(audio.id, { playCount: serverUpdatedCount, lastPlayedAt: nowIso });
+            if (audio.google_drive_file_id) {
+              this.memoryCache.set(audio.google_drive_file_id, { playCount: serverUpdatedCount, lastPlayedAt: nowIso });
+            }
+            this.persistToStorage();
+          }
+        })
+        .catch((err) => {
+          console.warn('[PlayCountService] Supabase markTrackInMemory sync notice:', err);
+        });
+    }
+
+    return { previousCount, newCount, addedPlays };
+  }
+
+  /**
    * Monotonically hydrates server-authoritative play counts into the local cache
    * without regressing higher local counts awaiting outbox flush.
    */

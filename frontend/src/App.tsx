@@ -18,15 +18,11 @@ const RecordTab = lazy(() =>
 const ProfileTab = lazy(() =>
   import('./components/ProfileTab').then((m) => ({ default: m.ProfileTab }))
 );
-const AssessmentModal = lazy(() =>
-  import('./components/AssessmentModal').then((m) => ({ default: m.AssessmentModal }))
-);
 
 import {
   AudioItem,
   Subject,
   RevisionItem,
-  RatingScore,
   DailyStudyStats,
   UserSettings,
   PlaybackState,
@@ -58,7 +54,7 @@ import {
   mergeRevisionItems
 } from './utils/syncMerge';
 import { bridge } from './services/bridge';
-import { calculateNextReview, verifiedPlayTracker } from './services/learningEngine';
+import { verifiedPlayTracker } from './services/learningEngine';
 import { playCountService } from './services/playCountService';
 import { dataUsageService } from './services/dataUsageService';
 import { syncOutbox } from './services/syncOutbox';
@@ -200,7 +196,6 @@ export const App: React.FC = () => {
       return [];
     }
   });
-  const [recallModalItems, setRecallModalItems] = useState<RevisionItem[] | null>(null);
 
   const [dailyStats, setDailyStats] = useState<DailyStudyStats[]>(() => {
     if (typeof window === 'undefined' || !googleDriveService.isConnected()) return [];
@@ -780,6 +775,100 @@ export const App: React.FC = () => {
     toastService.progress(
       'Play Count Verified (+1)',
       `"${audio.title}" reached ${newCount} plays • ${theme.label}`
+    );
+  };
+
+  const handleMarkTrackLearned = async (audio: AudioItem) => {
+    const { previousCount, newCount, addedPlays } = await playCountService.markTrackInMemory(
+      audio,
+      50,
+      { syncSupabase: isDriveConnected }
+    );
+
+    const nowIso = new Date().toISOString();
+    const theme = getPlayCountTheme(newCount);
+
+    if (addedPlays <= 0 && (audio.play_count || 0) >= 50) {
+      toastService.progress(
+        'Already In Memory',
+        `"${audio.title}" has ${newCount} plays • ${theme.label}`
+      );
+      return;
+    }
+
+    if (addedPlays > 0) {
+      const todayStr = nowIso.split('T')[0];
+      setDailyStats((prev) => {
+        const idx = prev.findIndex((s) => s.study_date === todayStr);
+        if (idx >= 0) {
+          const updated = [...prev];
+          updated[idx] = {
+            ...updated[idx],
+            completed_plays: updated[idx].completed_plays + addedPlays,
+          };
+          return updated;
+        }
+        return [
+          ...prev,
+          {
+            study_date: todayStr,
+            total_listening_seconds: 0,
+            completed_plays: addedPlays,
+            assessments_taken: 0,
+            successful_recalls: 0,
+          },
+        ];
+      });
+    }
+
+    let updatedAudioSnapshot: AudioItem = {
+      ...audio,
+      play_count: newCount,
+      last_listened_at: nowIso,
+    };
+
+    setAudioItems((prev) => {
+      const updated = prev.map((item) => {
+        if (item.id !== audio.id) return item;
+        updatedAudioSnapshot = {
+          ...item,
+          play_count: newCount,
+          last_listened_at: nowIso,
+        };
+        return updatedAudioSnapshot;
+      });
+      persistAudioItems(updated);
+      return updated;
+    });
+
+    setPlaybackState((prev) => {
+      if (prev.currentAudio?.id === audio.id) {
+        return {
+          ...prev,
+          currentAudio: {
+            ...prev.currentAudio,
+            play_count: newCount,
+            last_listened_at: nowIso,
+          },
+        };
+      }
+      return prev;
+    });
+
+    if (isDriveConnected) {
+      enqueueAndSync({
+        type: 'SYNC_CATALOG',
+        entityKey: updatedAudioSnapshot.google_drive_file_id || audio.id,
+        payload: updatedAudioSnapshot,
+        immediate: true,
+      });
+    }
+
+    toastService.progress(
+      'Marked as Learned',
+      addedPlays > 0
+        ? `"${audio.title}" moved to In Memory (${previousCount} → ${newCount} plays)`
+        : `"${audio.title}" is In Memory (${newCount} plays)`
     );
   };
 
@@ -3186,7 +3275,6 @@ export const App: React.FC = () => {
                 revisionItems={revisionItems}
                 dailyGoalMinutes={userSettings.daily_listening_goal_minutes}
                 onPlayAudio={(audio) => handlePlayAudio(audio, audioItems, undefined, true)}
-                onStartRevision={(items) => setRecallModalItems(items)}
               />
             )}
 
@@ -3222,77 +3310,6 @@ export const App: React.FC = () => {
           </Suspense>
         </ErrorBoundary>
       </main>
-
-      {/* Active Recall Modal (Wired to Player & Revision Schedule) */}
-      {recallModalItems && (
-        <Suspense fallback={null}>
-          <AssessmentModal
-            items={recallModalItems}
-            onClose={() => setRecallModalItems(null)}
-            onRecordRating={(item, rating: RatingScore) => {
-              const nowIso = new Date().toISOString();
-              const calculated = calculateNextReview(item, rating);
-              const updatedItem: RevisionItem = {
-                ...item,
-                ...calculated,
-                last_rating: rating,
-                last_reviewed_at: nowIso,
-              };
-              enqueueAndSync({
-                type: 'UPSERT_REVISION',
-                entityKey: item.id,
-                payload: {
-                  id: item.id,
-                  audio_id: item.audio_id,
-                  ease_factor: updatedItem.ease_factor,
-                  repetition_count: updatedItem.repetition_count,
-                  interval_days: updatedItem.interval_days,
-                  last_rating: rating,
-                  last_reviewed_at: nowIso,
-                  next_review_due: updatedItem.next_review_due,
-                  status: updatedItem.status,
-                },
-              });
-              setRevisionItems((prev) => {
-                const exists = prev.some((r) => r.id === item.id);
-                return exists
-                  ? prev.map((r) =>
-                      r.id === item.id
-                        ? { ...r, ...calculateNextReview(r, rating), last_rating: rating, last_reviewed_at: nowIso }
-                        : r
-                    )
-                  : [updatedItem, ...prev];
-              });
-              const todayStr = new Date().toISOString().split('T')[0];
-              setDailyStats((prev) => {
-                const idx = prev.findIndex((s) => s.study_date === todayStr);
-                const successInc = rating >= 3 ? 1 : 0;
-                if (idx >= 0) {
-                  return prev.map((s, i) =>
-                    i === idx
-                      ? {
-                          ...s,
-                          assessments_taken: s.assessments_taken + 1,
-                          successful_recalls: s.successful_recalls + successInc,
-                        }
-                      : s
-                  );
-                }
-                return [
-                  {
-                    study_date: todayStr,
-                    total_listening_seconds: 0,
-                    completed_plays: 0,
-                    assessments_taken: 1,
-                    successful_recalls: successInc,
-                  },
-                  ...prev,
-                ];
-              });
-            }}
-          />
-        </Suspense>
-      )}
 
       {/* Full-Screen Study Player Modal */}
       {isFullScreenPlayerOpen && (
@@ -3334,30 +3351,7 @@ export const App: React.FC = () => {
                   },
                 })
               }
-              onOpenRecall={(audio) => {
-                const matching = revisionItems.filter((r) => r.audio_id === audio.id);
-                setRecallModalItems(
-                  matching.length > 0
-                    ? matching
-                    : [
-                        {
-                          id: `recall-${audio.id}`,
-                          assessment_id: `recall-${audio.id}`,
-                          audio_id: audio.id,
-                          audio_title: audio.title,
-                          subject_name: audio.subject_name,
-                          prompt: `Summarize the core teachings or concepts of "${audio.title}" before revealing notes.`,
-                          correct_answer: (audio.key_terms || []).join(', ') || audio.description || audio.title,
-                          assessment_type: 'self_rating',
-                          ease_factor: 2.5,
-                          repetition_count: 0,
-                          interval_days: 1,
-                          next_review_due: new Date().toISOString().split('T')[0],
-                          status: 'learning',
-                        },
-                      ]
-                );
-              }}
+              onMarkLearned={handleMarkTrackLearned}
             />
           </Suspense>
         </ErrorBoundary>

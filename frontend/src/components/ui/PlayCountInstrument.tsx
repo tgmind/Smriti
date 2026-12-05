@@ -9,10 +9,10 @@ export interface PlayCountInstrumentProps {
 }
 
 function getNextMilestone(count: number): { target: number; prev: number; vedicStage: string } {
-  if (count < 20) return { prev: 0, target: 20, vedicStage: 'Śravaṇa' };
-  if (count < 50) return { prev: 20, target: 50, vedicStage: 'Manana' };
-  if (count <= 70) return { prev: 50, target: 71, vedicStage: 'Nididhyāsana' };
-  return { prev: 71, target: count, vedicStage: 'Siddha' };
+  if (count < 20) return { prev: 0, target: 20, vedicStage: 'Listening' };
+  if (count < 50) return { prev: 20, target: 50, vedicStage: 'Reinforcing' };
+  if (count <= 70) return { prev: 50, target: 71, vedicStage: 'In Memory' };
+  return { prev: 71, target: count, vedicStage: 'Mastered' };
 }
 
 export const PlayCountInstrument: React.FC<PlayCountInstrumentProps> = ({
@@ -143,7 +143,7 @@ export const PlayCountInstrument: React.FC<PlayCountInstrumentProps> = ({
               />
             </div>
             <span className="text-[9.5px] font-mono tabular-nums text-[var(--smriti-ink-muted)]">
-              {safeCount > 70 ? 'Siddha' : `${safeCount}/${milestone.target}`}
+              {safeCount > 70 ? 'Mastered' : `${safeCount}/${milestone.target}`}
             </span>
           </div>
         </div>

@@ -88,7 +88,14 @@ export const ProgressTab: React.FC<ProgressTabProps> = ({
 
     const subjectAccum = new Map<
       string,
-      { name: string; tracks: number; totalPlays: number; totalStrength: number }
+      {
+        name: string;
+        tracks: number;
+        totalPlays: number;
+        totalStrength: number;
+        engagedTracks: number;
+        reinforcingTracks: number;
+      }
     >();
 
     for (const item of audioItems) {
@@ -114,22 +121,43 @@ export const ProgressTab: React.FC<ProgressTabProps> = ({
         tracks: 0,
         totalPlays: 0,
         totalStrength: 0,
+        engagedTracks: 0,
+        reinforcingTracks: 0,
       };
       entry.tracks += 1;
       entry.totalPlays += count;
       entry.totalStrength += mem.score;
+      if (count > 0) entry.engagedTracks += 1;
+      if (count >= 20) entry.reinforcingTracks += 1;
       subjectAccum.set(subName, entry);
     }
 
     const avgStrength =
       audioItems.length > 0 ? Math.round(totalStrengthScore / audioItems.length) : 0;
 
+    // Logical multi-track Subject Retention: blends individual track strength (75%)
+    // with subject breadth & reinforced coverage (25%), and dampens single-track over-repetition
+    // in multi-track folders so playing one note repeatedly cannot inflate subject mastery.
     const subjectBreakdown = Array.from(subjectAccum.values())
-      .map((s) => ({
-        ...s,
-        avgStrength: s.tracks > 0 ? Math.round(s.totalStrength / s.tracks) : 0,
-      }))
-      .sort((a, b) => b.totalPlays - a.totalPlays)
+      .map((s) => {
+        const meanTrackStrength = s.tracks > 0 ? s.totalStrength / s.tracks : 0;
+        const weightedBreadth =
+          s.tracks > 0
+            ? ((s.engagedTracks * 0.3 + s.reinforcingTracks * 0.7) / s.tracks) * 100
+            : 0;
+        const breadthGuard =
+          s.tracks > 1 ? Math.min(1, 0.45 + 0.55 * (s.engagedTracks / s.tracks)) : 1;
+        const retentionScore = Math.round(
+          Math.min(100, (0.75 * meanTrackStrength + 0.25 * weightedBreadth) * breadthGuard)
+        );
+        return {
+          ...s,
+          avgStrength: retentionScore,
+        };
+      })
+      .sort((a, b) =>
+        b.avgStrength !== a.avgStrength ? b.avgStrength - a.avgStrength : b.totalPlays - a.totalPlays
+      )
       .slice(0, 6);
 
     const todayStat = dailyStats.find((d) => d.study_date === todayIso);
@@ -439,8 +467,8 @@ export const ProgressTab: React.FC<ProgressTabProps> = ({
               <div key={sub.name} className="space-y-1">
                 <div className="flex items-center justify-between text-xs font-semibold">
                   <span className="text-[var(--smriti-ink)] truncate">{sub.name}</span>
-                  <span className="text-[var(--smriti-ink-muted)] tabular-nums text-[11px]">
-                    {sub.avgStrength}% strength · {sub.totalPlays}× plays
+                  <span className="text-[var(--smriti-ink-muted)] tabular-nums text-[11px] shrink-0">
+                    {sub.avgStrength}% retention · {sub.engagedTracks}/{sub.tracks} {sub.tracks === 1 ? 'track' : 'tracks'} · {sub.totalPlays}×
                   </span>
                 </div>
                 <div className="h-1.5 w-full rounded-full bg-[var(--smriti-surface-subtle)] overflow-hidden">
@@ -455,33 +483,50 @@ export const ProgressTab: React.FC<ProgressTabProps> = ({
         </div>
       )}
 
-      {/* 5. Segmented Mastery Filters */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+      {/* 5. Modern Segmented Mastery Filter Strip (Scrollbar-free tactile tabs) */}
+      <div
+        role="tablist"
+        aria-label="Filter tracks by mastery"
+        className="flex items-center gap-1 p-1 rounded-2xl bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)] overflow-x-auto no-scrollbar snap-x"
+      >
         <button
           type="button"
+          role="tab"
+          aria-selected={activeFilter === 'most_played'}
           onClick={() => setActiveFilter('most_played')}
-          className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
+          className={`shrink-0 snap-start px-3 py-1.5 rounded-xl text-[11.5px] font-semibold transition-all cursor-pointer flex items-center gap-1.5 ${
             activeFilter === 'most_played'
-              ? 'bg-[var(--smriti-brand)] text-[var(--smriti-brand-ink)] shadow-xs'
-              : 'bg-[var(--smriti-surface)] text-[var(--smriti-ink-muted)] border border-[var(--smriti-border)]'
+              ? 'bg-[var(--smriti-brand)] text-[var(--smriti-brand-ink)] font-bold shadow-xs'
+              : 'text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-ink)] hover:bg-[var(--smriti-surface)]/70'
           }`}
         >
-          Most Played
+          <span>Most Played</span>
+          <span className="text-[10px] font-mono tabular-nums opacity-75">
+            {analytics.total}
+          </span>
         </button>
 
         <button
           type="button"
+          role="tab"
+          aria-selected={activeFilter === 'needs_revision'}
           onClick={() => setActiveFilter('needs_revision')}
-          className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+          className={`shrink-0 snap-start px-3 py-1.5 rounded-xl text-[11.5px] font-semibold transition-all cursor-pointer flex items-center gap-1.5 ${
             activeFilter === 'needs_revision'
-              ? 'bg-[var(--smriti-rose)] text-white shadow-xs'
-              : 'bg-[var(--smriti-surface)] text-[var(--smriti-rose)] border border-[var(--smriti-border)]'
+              ? 'bg-[var(--smriti-rose)] text-white font-bold shadow-xs'
+              : 'text-[var(--smriti-rose)] hover:bg-[var(--smriti-surface)]/70'
           }`}
         >
-          <RotateCcw size={12} />
+          <RotateCcw size={11} className="shrink-0" />
           <span>Needs Revision</span>
           {analytics.needsRevisionCount > 0 && (
-            <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono font-black bg-[var(--smriti-rose)]/15">
+            <span
+              className={`px-1.5 py-0 rounded-md text-[10px] font-mono font-bold tabular-nums ${
+                activeFilter === 'needs_revision'
+                  ? 'bg-white/20 text-white'
+                  : 'bg-[var(--smriti-rose)]/12 text-[var(--smriti-rose)]'
+              }`}
+            >
               {analytics.needsRevisionCount}
             </span>
           )}
@@ -489,38 +534,59 @@ export const ProgressTab: React.FC<ProgressTabProps> = ({
 
         <button
           type="button"
+          role="tab"
+          aria-selected={activeFilter === 'yet_to_learn'}
           onClick={() => setActiveFilter('yet_to_learn')}
-          className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
+          className={`shrink-0 snap-start px-3 py-1.5 rounded-xl text-[11.5px] font-semibold transition-all cursor-pointer flex items-center gap-1.5 ${
             activeFilter === 'yet_to_learn'
-              ? 'bg-[var(--smriti-saffron)] text-white shadow-xs'
-              : 'bg-[var(--smriti-surface)] text-[var(--smriti-ink-muted)] border border-[var(--smriti-border)]'
+              ? 'bg-[var(--smriti-saffron)] text-white font-bold shadow-xs'
+              : 'text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-ink)] hover:bg-[var(--smriti-surface)]/70'
           }`}
         >
-          Yet to Learn
+          <span>Yet to Learn</span>
+          {analytics.tier1 > 0 && (
+            <span className="text-[10px] font-mono tabular-nums opacity-75">
+              {analytics.tier1}
+            </span>
+          )}
         </button>
 
         <button
           type="button"
+          role="tab"
+          aria-selected={activeFilter === 'in_memory'}
           onClick={() => setActiveFilter('in_memory')}
-          className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
+          className={`shrink-0 snap-start px-3 py-1.5 rounded-xl text-[11.5px] font-semibold transition-all cursor-pointer flex items-center gap-1.5 ${
             activeFilter === 'in_memory'
-              ? 'bg-[var(--smriti-gold)] text-white shadow-xs'
-              : 'bg-[var(--smriti-surface)] text-[var(--smriti-ink-muted)] border border-[var(--smriti-border)]'
+              ? 'bg-[var(--smriti-gold)] text-white font-bold shadow-xs'
+              : 'text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-ink)] hover:bg-[var(--smriti-surface)]/70'
           }`}
         >
-          In Memory
+          <span>In Memory</span>
+          {analytics.tier3 > 0 && (
+            <span className="text-[10px] font-mono tabular-nums opacity-75">
+              {analytics.tier3}
+            </span>
+          )}
         </button>
 
         <button
           type="button"
+          role="tab"
+          aria-selected={activeFilter === 'learned'}
           onClick={() => setActiveFilter('learned')}
-          className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
+          className={`shrink-0 snap-start px-3 py-1.5 rounded-xl text-[11.5px] font-semibold transition-all cursor-pointer flex items-center gap-1.5 ${
             activeFilter === 'learned'
-              ? 'bg-[var(--smriti-emerald)] text-white shadow-xs'
-              : 'bg-[var(--smriti-surface)] text-[var(--smriti-ink-muted)] border border-[var(--smriti-border)]'
+              ? 'bg-[var(--smriti-emerald)] text-white font-bold shadow-xs'
+              : 'text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-ink)] hover:bg-[var(--smriti-surface)]/70'
           }`}
         >
-          Learned
+          <span>Learned</span>
+          {analytics.tier4 > 0 && (
+            <span className="text-[10px] font-mono tabular-nums opacity-75">
+              {analytics.tier4}
+            </span>
+          )}
         </button>
       </div>
 

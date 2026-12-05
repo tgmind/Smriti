@@ -292,23 +292,37 @@ export const WaveformScrubber: React.FC<WaveformScrubberProps> = ({
           </div>
         )}
 
-        {/* 80% Verified Play Threshold Marker */}
+        {/* 80% Verified Play Credit Milestone Zone & Hairline Marker */}
         <div
-          className="absolute top-1.5 bottom-1.5 w-px border-l border-dashed pointer-events-none z-10 transition-colors"
+          className="absolute top-1.5 bottom-1.5 right-0 rounded-r-xl pointer-events-none z-0 transition-colors duration-300"
           style={{
             left: `${creditThresholdPercent}%`,
-            borderColor: creditReached ? 'var(--smriti-emerald)' : 'var(--smriti-gold)',
-            opacity: 0.75,
+            backgroundColor: creditReached ? 'rgba(27, 110, 74, 0.08)' : 'rgba(181, 137, 30, 0.05)',
+          }}
+          aria-hidden="true"
+        />
+        <div
+          className="absolute top-1 bottom-1 w-[1.5px] pointer-events-none z-10 transition-all duration-300"
+          style={{
+            left: `${creditThresholdPercent}%`,
+            background: creditReached
+              ? 'linear-gradient(to bottom, transparent, var(--smriti-emerald) 25%, var(--smriti-emerald) 75%, transparent)'
+              : 'linear-gradient(to bottom, transparent, var(--smriti-gold) 30%, var(--smriti-gold) 70%, transparent)',
+            opacity: creditReached ? 0.95 : 0.65,
           }}
           title={`${creditThresholdPercent}% verified play credit threshold`}
           aria-hidden="true"
         >
           <span
-            className="absolute -bottom-0.5 -left-[2.5px] size-1.5 rounded-full"
+            className="absolute -top-2.5 left-1/2 -translate-x-1/2 px-1 py-px rounded text-[8px] font-mono font-bold tabular-nums leading-none border shadow-2xs transition-colors"
             style={{
-              backgroundColor: creditReached ? 'var(--smriti-emerald)' : 'var(--smriti-gold)',
+              backgroundColor: 'var(--smriti-surface)',
+              borderColor: creditReached ? 'var(--smriti-emerald)' : 'var(--smriti-border-strong)',
+              color: creditReached ? 'var(--smriti-emerald)' : 'var(--smriti-ink-muted)',
             }}
-          />
+          >
+            {creditThresholdPercent}%
+          </span>
         </div>
 
         {/* Waveform Bars */}

@@ -21,8 +21,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   LayoutGrid,
-  Bookmark,
-  Brain,
+  Pin,
   RotateCcw,
   RotateCw,
   Gauge,
@@ -62,7 +61,7 @@ export interface FullScreenPlayerProps {
   onSelectTrack?: (audio: AudioItem, index?: number) => void;
   onNext?: () => void;
   onPrevious?: () => void;
-  onOpenRecall?: (audio: AudioItem) => void;
+  onMarkLearned?: (audio: AudioItem) => void;
   onAddBookmark?: (audioId: string, timestampSeconds: number, label?: string) => void;
   onRemoveBookmark?: (audioId: string, bookmarkId: string) => void;
   audioEffects?: AudioEffectsSettings;
@@ -93,7 +92,7 @@ export const FullScreenPlayer: React.FC<FullScreenPlayerProps> = ({
   onSelectTrack,
   onNext,
   onPrevious,
-  onOpenRecall,
+  onMarkLearned,
   onAddBookmark,
   onRemoveBookmark,
   audioEffects,
@@ -266,7 +265,6 @@ export const FullScreenPlayer: React.FC<FullScreenPlayerProps> = ({
   const currentDisplayPos = scrubPosition !== null ? scrubPosition : safePosition;
   const remainingSeconds = Math.max(0, safeDuration - currentDisplayPos);
 
-  const speedCycleList = [1.0, 1.25, 1.5, 2.0];
   const speedStudioPresets = [0.75, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5];
   const timerOptions = [
     { label: 'Off', minutes: null },
@@ -351,13 +349,6 @@ export const FullScreenPlayer: React.FC<FullScreenPlayerProps> = ({
     }
   };
 
-  const handleCycleSpeed = () => {
-    bridge.triggerHaptic('light');
-    const idx = speedCycleList.findIndex((s) => Math.abs(s - playbackSpeed) < 0.05);
-    const nextSpeed = idx >= 0 && idx < speedCycleList.length - 1 ? speedCycleList[idx + 1] : speedCycleList[0];
-    onSetSpeed(nextSpeed);
-  };
-
   const bookmarksList = currentAudio.bookmarks || [];
 
   return (
@@ -365,7 +356,12 @@ export const FullScreenPlayer: React.FC<FullScreenPlayerProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={`Audio Player — ${currentAudio.title}`}
-      className="fixed inset-0 z-50 bg-[var(--smriti-canvas)] flex flex-col justify-between h-[100dvh] max-h-[100dvh] overflow-hidden safe-top safe-bottom text-[var(--smriti-ink)] select-none animate-in fade-in duration-200"
+      className={cn(
+        'fixed inset-0 z-50 flex flex-col justify-between h-[100dvh] max-h-[100dvh] overflow-hidden safe-top safe-bottom text-[var(--smriti-ink)] select-none animate-in fade-in duration-200 transition-colors duration-200',
+        viewMode === 'queue'
+          ? 'bg-[var(--smriti-queue-canvas)]'
+          : 'bg-[var(--smriti-canvas)]'
+      )}
     >
       {/* 1. Universal Top Header Bar (Now Playing vs Queue Mode) */}
       <header className="flex flex-col items-center shrink-0 w-full max-w-md mx-auto z-10 px-4 sm:px-5 pt-2 pb-1">
@@ -427,38 +423,42 @@ export const FullScreenPlayer: React.FC<FullScreenPlayerProps> = ({
             </div>
           </div>
 
-          {/* Right: Offline Download Status + Study Tools Menu */}
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                bridge.triggerHaptic('light');
-                onToggleOffline(currentAudio);
-              }}
-              className="size-9 rounded-full flex items-center justify-center bg-[var(--smriti-surface)] hover:bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)] text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-ink)] active:scale-90 transition-micro cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--smriti-saffron)]"
-              title={currentAudio.is_downloaded_offline ? 'Saved Offline' : 'Save for Offline Study'}
-              aria-label="Toggle offline download"
-            >
-              {currentAudio.is_downloaded_offline ? (
-                <CheckCircle2 size={16} className="text-[var(--smriti-emerald)]" />
-              ) : (
-                <Download size={16} />
-              )}
-            </button>
+          {/* Right: Track Controls ONLY in Player view (hidden in Queue to keep header scoped cleanly) */}
+          {viewMode === 'player' ? (
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  bridge.triggerHaptic('light');
+                  onToggleOffline(currentAudio);
+                }}
+                className="size-9 rounded-full flex items-center justify-center bg-[var(--smriti-surface)] hover:bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)] text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-ink)] active:scale-90 transition-micro cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--smriti-saffron)]"
+                title={currentAudio.is_downloaded_offline ? 'Saved Offline' : 'Save for Offline Study'}
+                aria-label="Toggle offline download"
+              >
+                {currentAudio.is_downloaded_offline ? (
+                  <CheckCircle2 size={16} className="text-[var(--smriti-emerald)]" />
+                ) : (
+                  <Download size={16} />
+                )}
+              </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                bridge.triggerHaptic('light');
-                setActiveModal('tools');
-              }}
-              className="size-9 rounded-full flex items-center justify-center bg-[var(--smriti-surface)] hover:bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)] text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-ink)] active:scale-90 transition-micro cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--smriti-saffron)]"
-              aria-label="Study tools and options"
-              title="Study tools, A-B loop, speed & timer"
-            >
-              <MoreHorizontal size={18} />
-            </button>
-          </div>
+              <button
+                type="button"
+                onClick={() => {
+                  bridge.triggerHaptic('light');
+                  setActiveModal('tools');
+                }}
+                className="size-9 rounded-full flex items-center justify-center bg-[var(--smriti-surface)] hover:bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)] text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-ink)] active:scale-90 transition-micro cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--smriti-saffron)]"
+                aria-label="Study tools and options"
+                title="Study tools, A-B loop, speed & timer"
+              >
+                <MoreHorizontal size={18} />
+              </button>
+            </div>
+          ) : (
+            <div className="size-10 shrink-0" aria-hidden="true" />
+          )}
         </div>
       </header>
 
@@ -483,11 +483,11 @@ export const FullScreenPlayer: React.FC<FullScreenPlayerProps> = ({
           />
         </section>
       ) : (
-        /* PLAYLISTS & QUEUE STUDIO: Full-Height Expansive Queue List (BoomingMusic-Inspired) */
+        /* PLAYLISTS & QUEUE STUDIO: Full-Height Expansive Queue List (Distinct Slate/Cool Sanctuary Surface) */
         <section className="flex-1 min-h-0 flex flex-col w-full max-w-md mx-auto px-4 z-10 pt-1 pb-2 overflow-hidden">
           <div className="space-y-2 mb-2 shrink-0">
             {/* Compact Pinned NOW PLAYING Strip */}
-            <div className="px-3 py-2 rounded-2xl bg-[var(--smriti-surface)] border border-[var(--smriti-saffron)]/40 shadow-2xs flex items-center justify-between gap-2.5">
+            <div className="px-3 py-2 rounded-2xl bg-[var(--smriti-queue-surface)] border border-[var(--smriti-saffron)]/40 shadow-2xs flex items-center justify-between gap-2.5">
               <div className="flex items-center gap-2.5 min-w-0">
                 <div className="size-9 rounded-xl bg-[var(--smriti-saffron)]/12 border border-[var(--smriti-saffron)]/30 flex items-center justify-center shrink-0 text-[var(--smriti-saffron)]">
                   {isPlaying ? (
@@ -558,7 +558,7 @@ export const FullScreenPlayer: React.FC<FullScreenPlayerProps> = ({
             </div>
 
             {/* 3-Segment Scope Controller */}
-            <div className="grid grid-cols-3 gap-1 bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)] rounded-xl p-1">
+            <div className="grid grid-cols-3 gap-1 bg-[var(--smriti-queue-well)] border border-[var(--smriti-border)] rounded-xl p-1">
               {hasCustomQueue ? (
                 <>
                   <button
@@ -681,7 +681,7 @@ export const FullScreenPlayer: React.FC<FullScreenPlayerProps> = ({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search notes in queue..."
-                className="w-full bg-[var(--smriti-surface)] border border-[var(--smriti-border)] focus:border-[var(--smriti-saffron)] rounded-xl pl-8 pr-8 py-1.5 text-xs text-[var(--smriti-ink)] placeholder-[var(--smriti-ink-muted)] focus:outline-none transition-micro"
+                className="w-full bg-[var(--smriti-queue-surface)] border border-[var(--smriti-border)] focus:border-[var(--smriti-saffron)] rounded-xl pl-8 pr-8 py-1.5 text-xs text-[var(--smriti-ink)] placeholder-[var(--smriti-ink-muted)] focus:outline-none transition-micro"
               />
               {searchQuery && (
                 <button
@@ -732,7 +732,7 @@ export const FullScreenPlayer: React.FC<FullScreenPlayerProps> = ({
                         onSelectTrack(item, targetIdx >= 0 ? targetIdx : undefined);
                       }
                     }}
-                    className="px-2.5 py-2 rounded-xl bg-[var(--smriti-surface)] hover:bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)] transition-micro flex items-center justify-between gap-2.5 cursor-pointer group active:scale-[0.985]"
+                    className="px-2.5 py-2 rounded-xl bg-[var(--smriti-queue-surface)] hover:bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)] transition-micro flex items-center justify-between gap-2.5 cursor-pointer group active:scale-[0.985]"
                   >
                     {/* Left: Compact Index + Subject Squircle */}
                     <div className="flex items-center gap-2 shrink-0">
@@ -856,13 +856,13 @@ export const FullScreenPlayer: React.FC<FullScreenPlayerProps> = ({
               )}
             />
 
-            {/* Interactive Bookmarks Bar (Tap to Jump, Optional Remove) */}
+            {/* Interactive Short Pin Chips (Pin Icon + Timestamp Only) */}
             {bookmarksList.length > 0 && (
               <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
                 {bookmarksList.map((bm) => (
                   <div
                     key={bm.id}
-                    className="inline-flex items-center rounded-lg border border-[var(--smriti-border)] bg-[var(--smriti-surface)] hover:border-[var(--smriti-gold)] text-[10px] font-mono font-semibold text-[var(--smriti-ink)] shrink-0 transition-micro"
+                    className="inline-flex items-center rounded-full border border-[var(--smriti-border)] bg-[var(--smriti-surface)] hover:border-[var(--smriti-gold)] text-[10.5px] font-mono font-semibold text-[var(--smriti-ink)] shrink-0 transition-micro shadow-2xs"
                   >
                     <button
                       type="button"
@@ -870,14 +870,12 @@ export const FullScreenPlayer: React.FC<FullScreenPlayerProps> = ({
                         bridge.triggerHaptic('light');
                         onSeek(bm.timestampSeconds);
                       }}
-                      className="inline-flex items-center gap-1 px-2 py-1 cursor-pointer active:scale-95"
-                      title={`Jump to ${bm.label}`}
+                      className="inline-flex items-center gap-1 pl-2 pr-1 py-1 cursor-pointer active:scale-95"
+                      aria-label={`Jump to bookmark ${bm.label} at ${formatDuration(bm.timestampSeconds)}`}
+                      title={`Jump to ${bm.label} (${formatDuration(bm.timestampSeconds)})`}
                     >
-                      <Bookmark size={10} className="text-[var(--smriti-gold)]" />
+                      <Pin size={10} className="text-[var(--smriti-gold)] shrink-0" />
                       <span className="tabular-nums">{formatDuration(bm.timestampSeconds)}</span>
-                      <span className="text-[var(--smriti-ink-muted)] max-w-[110px] truncate">
-                        {bm.label}
-                      </span>
                     </button>
                     {onRemoveBookmark && (
                       <button
@@ -886,9 +884,9 @@ export const FullScreenPlayer: React.FC<FullScreenPlayerProps> = ({
                           bridge.triggerHaptic('light');
                           onRemoveBookmark(currentAudio.id, bm.id);
                         }}
-                        className="pr-1.5 pl-0.5 py-1 text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-rose)] cursor-pointer"
+                        className="pr-2 pl-0.5 py-1 text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-rose)] cursor-pointer"
                         aria-label={`Remove bookmark ${bm.label}`}
-                        title="Remove bookmark"
+                        title="Remove pin"
                       >
                         <X size={10} />
                       </button>
@@ -1091,39 +1089,27 @@ export const FullScreenPlayer: React.FC<FullScreenPlayerProps> = ({
 
             {/* Symmetrical Compact Study Toolstrip (Equal-spaced Pills, Zero Ragged Overflow) */}
             <div className="grid grid-cols-3 gap-1.5 pt-0.5 text-[var(--smriti-ink-muted)]">
-              {/* Speed Pill: Quick Cycle + Fine Speed Studio Trigger */}
-              <div className="inline-flex items-center justify-between rounded-xl border border-[var(--smriti-border)] overflow-hidden">
-                <button
-                  type="button"
-                  onClick={handleCycleSpeed}
-                  className={cn(
-                    'flex-1 min-w-0 py-1.5 px-2 text-[10.5px] font-mono font-bold transition-micro active:scale-95 cursor-pointer flex items-center justify-center gap-1 truncate',
-                    playbackSpeed !== 1.0
-                      ? 'bg-[var(--smriti-brand)] text-[var(--smriti-brand-ink)]'
-                      : 'bg-[var(--smriti-surface)] hover:bg-[var(--smriti-surface-subtle)] text-[var(--smriti-ink)]'
-                  )}
-                  title="Tap to cycle playback speed (1.0x, 1.25x, 1.5x, 2.0x)"
-                >
-                  <span className="tabular-nums truncate">{playbackSpeed}× Speed</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    bridge.triggerHaptic('light');
-                    setActiveModal('speed');
-                  }}
-                  className={cn(
-                    'py-1.5 px-2 border-l border-[var(--smriti-border)] text-[10.5px] transition-micro cursor-pointer flex items-center justify-center shrink-0',
-                    playbackSpeed !== 1.0
-                      ? 'bg-[var(--smriti-brand)] text-[var(--smriti-brand-ink)] opacity-90 hover:opacity-100'
-                      : 'bg-[var(--smriti-surface)] hover:bg-[var(--smriti-surface-subtle)] text-[var(--smriti-ink-muted)]'
-                  )}
-                  aria-label="Open fine speed studio"
-                  title="Fine-tune speed (0.5× to 2.5×)"
-                >
-                  <Gauge size={11} />
-                </button>
-              </div>
+              {/* Unified Speed Control Pill (Opens Speed Studio — zero clipping/seam) */}
+              <button
+                type="button"
+                onClick={() => {
+                  bridge.triggerHaptic('light');
+                  setActiveModal('speed');
+                }}
+                className={cn(
+                  'py-1.5 px-2 rounded-xl border text-[10.5px] font-semibold transition-micro active:scale-95 flex items-center justify-center gap-1 cursor-pointer min-w-0',
+                  playbackSpeed !== 1.0
+                    ? 'bg-[var(--smriti-brand)] border-[var(--smriti-brand)] text-[var(--smriti-brand-ink)] font-bold shadow-2xs'
+                    : 'bg-[var(--smriti-surface)] hover:bg-[var(--smriti-surface-subtle)] border-[var(--smriti-border)] text-[var(--smriti-ink)]'
+                )}
+                aria-label="Open fine speed studio"
+                title={`Playback speed ${playbackSpeed}× — tap to adjust (0.5× to 2.5×)`}
+              >
+                <Gauge size={12} className="shrink-0" />
+                <span className="whitespace-nowrap">
+                  <span className="font-mono tabular-nums font-bold">{playbackSpeed}×</span> Speed
+                </span>
+              </button>
 
               {/* A-B Loop Pill */}
               <button
@@ -1196,25 +1182,39 @@ export const FullScreenPlayer: React.FC<FullScreenPlayerProps> = ({
                     onAddBookmark(currentAudio.id, safePosition);
                   }}
                   className="py-1.5 px-2 rounded-xl border border-[var(--smriti-border)] bg-[var(--smriti-surface)] hover:bg-[var(--smriti-surface-subtle)] text-[var(--smriti-ink)] text-[10.5px] font-semibold transition-micro active:scale-95 flex items-center justify-center gap-1 cursor-pointer truncate"
-                  title="Pin bookmark at current timestamp (B)"
+                  title="Pin timestamp bookmark (B)"
                 >
-                  <Bookmark size={11} className="text-[var(--smriti-gold)] shrink-0" />
+                  <Pin size={11} className="text-[var(--smriti-gold)] shrink-0" />
                   <span className="truncate">Pin</span>
                 </button>
               )}
 
-              {onOpenRecall && (
+              {onMarkLearned && (
                 <button
                   type="button"
                   onClick={() => {
-                    bridge.triggerHaptic('light');
-                    onOpenRecall(currentAudio);
+                    bridge.triggerHaptic('heavy');
+                    onMarkLearned(currentAudio);
                   }}
-                  className="py-1.5 px-2 rounded-xl border border-[var(--smriti-border)] bg-[var(--smriti-surface)] hover:bg-[var(--smriti-surface-subtle)] text-[var(--smriti-ink)] text-[10.5px] font-semibold transition-micro active:scale-95 flex items-center justify-center gap-1 cursor-pointer truncate"
-                  title="Quick active recall assessment"
+                  className={cn(
+                    'py-1.5 px-2 rounded-xl border text-[10.5px] font-bold transition-micro active:scale-95 flex items-center justify-center gap-1 cursor-pointer truncate shadow-2xs',
+                    currentPlayCount >= 50
+                      ? 'bg-emerald-700 hover:bg-emerald-800 border-emerald-700 text-white dark:bg-emerald-500 dark:border-emerald-400 dark:text-slate-950'
+                      : 'bg-emerald-600 hover:bg-emerald-700 border-emerald-600 text-white dark:bg-emerald-500 dark:border-emerald-400 dark:text-slate-950'
+                  )}
+                  aria-label={
+                    currentPlayCount >= 50
+                      ? 'Already in Memory (50+ plays)'
+                      : 'Mark track as learned and move to In Memory'
+                  }
+                  title={
+                    currentPlayCount >= 50
+                      ? 'Already in Memory (50+ plays)'
+                      : 'Mark as Learned (moves track to In Memory with 50 plays)'
+                  }
                 >
-                  <Brain size={11} className="text-[var(--smriti-gold)] shrink-0" />
-                  <span className="truncate">Recall</span>
+                  <CheckCircle2 size={11} className="shrink-0" />
+                  <span className="truncate">Learned</span>
                 </button>
               )}
             </div>

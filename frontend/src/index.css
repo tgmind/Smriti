@@ -58,6 +58,9 @@
   --smriti-emerald: #1B6E4A;
   --smriti-rose: #E11D48;
   --smriti-scrim: rgba(15, 23, 42, 0.45);
+  --smriti-queue-canvas: #EDF1F7;
+  --smriti-queue-surface: #FFFFFF;
+  --smriti-queue-well: #E2E8F2;
   --ease-smriti: cubic-bezier(0.22, 1, 0.36, 1);
 
   /* Pinkish Subject Folders Aesthetic Tokens */
@@ -95,6 +98,9 @@ html.theme-dark-sanctum {
   --smriti-emerald: #34D399;
   --smriti-rose: #FB7185;
   --smriti-scrim: rgba(10, 8, 14, 0.68);
+  --smriti-queue-canvas: #171D2B;
+  --smriti-queue-surface: #20283A;
+  --smriti-queue-well: #121723;
 
   --smriti-folders-bg: linear-gradient(135deg, #281521 0%, #221422 55%, #1E1524 100%);
   --smriti-folders-border: rgba(244, 114, 182, 0.28);
@@ -361,4 +367,16 @@ html.theme-dark-sanctum .smriti-bottom-fade {
 
 .scroll-fade-6 {
   --scroll-fade-size: 1.5rem;
+}
+
+/* Cross-browser clean scrollbar suppression for horizontal pill strips */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
 }

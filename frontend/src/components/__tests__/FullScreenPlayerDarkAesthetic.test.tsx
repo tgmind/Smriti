@@ -283,8 +283,11 @@ describe('FullScreenPlayer Dark Aesthetic & Tactile Haptic Architecture', () => 
     // 2. SlidersHorizontal is eliminated from the bottom dock
     expect(html).not.toContain('title="Study Tools &amp; Equalizer"');
 
-    // 3. Authoritative Speed Pill with direct tap-to-cycle
-    expect(html).toContain('Tap to cycle playback speed');
+    // 3. Authoritative unified Speed Studio trigger (never clips/breaks into split seam)
+    expect(html).toContain('aria-label="Open fine speed studio"');
+    expect(html).toContain('1.25×');
+    expect(html).toContain('Speed');
+    expect(html).not.toContain('Tap to cycle playback speed');
 
     // 4. Single, authoritative ListMusic toggle button
     expect(html).toContain('aria-label="Queue and library"');
@@ -308,7 +311,13 @@ describe('FullScreenPlayer Dark Aesthetic & Tactile Haptic Architecture', () => 
       />
     );
 
-    // 6. Queue has 3-segment switcher (grid-cols-3)
+    // 6. Queue uses distinct background palette and omits track-specific header check/menu buttons
+    expect(queueHtml).toContain('bg-[var(--smriti-queue-canvas)]');
+    expect(queueHtml).not.toContain('bg-[var(--smriti-canvas)]');
+    expect(queueHtml).not.toContain('aria-label="Toggle offline download"');
+    expect(queueHtml).not.toContain('aria-label="Study tools and options"');
+
+    // 7. Queue has 3-segment switcher (grid-cols-3)
     expect(queueHtml).toContain('grid-cols-3');
     // 7. Elevated NOW PLAYING card
     expect(queueHtml).toContain('NOW PLAYING');
@@ -391,5 +400,56 @@ describe('FullScreenPlayer Dark Aesthetic & Tactile Haptic Architecture', () => 
     expect(upNextListHtml).not.toContain('Teri ummeed');
     expect(upNextListHtml).toContain('Chemical Kinetics Rate Law');
     expect(upNextListHtml).toContain('First Audio');
+  });
+
+  it('replaces Recall with green Learned button, keeps empty cover clean, renders short Pin chips, and uses English-only stage labels', () => {
+    const audioWithPins: AudioItem = {
+      ...mockAudio,
+      play_count: 1,
+      bookmarks: [
+        { id: 'pin-1', timestampSeconds: 3, label: 'Key Point @ 0:03' },
+        { id: 'pin-2', timestampSeconds: 65, label: 'Key Point @ 1:05' },
+      ],
+    };
+
+    const html = renderToString(
+      <FullScreenPlayer
+        playbackState={{ ...mockPlaybackState, currentAudio: audioWithPins }}
+        onClose={vi.fn()}
+        onTogglePlay={vi.fn()}
+        onSeek={vi.fn()}
+        onSeekRelative={vi.fn()}
+        onSetSpeed={vi.fn()}
+        onToggleRepeat={vi.fn()}
+        onToggleABLoop={vi.fn()}
+        onSetSleepTimer={vi.fn()}
+        onToggleFavorite={vi.fn()}
+        onToggleOffline={vi.fn()}
+        onAddBookmark={vi.fn()}
+        onRemoveBookmark={vi.fn()}
+        onMarkLearned={vi.fn()}
+      />
+    ).replace(/<!-- -->/g, '');
+
+    // 1. Recall removed, green Learned button rendered
+    expect(html).not.toContain('>Recall<');
+    expect(html).toContain('>Learned<');
+    expect(html).toContain('bg-emerald-600');
+
+    // 2. Empty cover ad space does not render "Ready to Study"
+    expect(html).not.toContain('Ready to Study');
+    expect(html).not.toContain('READY TO STUDY');
+
+    // 3. Short Pin chips render timestamps concisely without repeating "Key Point @ 0:03" text
+    expect(html).toContain('0:03');
+    expect(html).toContain('1:05');
+    expect(html).not.toContain('>Key Point @ 0:03<');
+    expect(html).not.toContain('>Key Point @ 1:05<');
+
+    // 4. English-only learning stage labels (no Śravaṇa / Siddha)
+    expect(html).toContain('Listening');
+    expect(html).not.toContain('Śravaṇa');
+    expect(html).not.toContain('Sravana');
+    expect(html).not.toContain('Siddha');
   });
 });

@@ -314,10 +314,10 @@ export function calculateMemoryStrength(
       score: 0,
       rawStrength: 0,
       status: 'new',
-      statusDevanagari: 'नवीन',
+      statusDevanagari: 'New',
       statusLabel: 'Unheard',
       stageName: 'Fresh Note',
-      stageDevanagari: 'नवीन',
+      stageDevanagari: 'New',
       daysSinceLastPlay: 0
     };
   }
@@ -356,16 +356,16 @@ export function calculateMemoryStrength(
     score = Math.max(5, Math.round(rawStrength * Math.exp(-decayDays / tau)));
   }
 
-  // Assign Vedic Cognitive Category & Stage
+  // Assign Cognitive Category & Stage (English-only labels)
   if (count >= 50 && score >= 70) {
     return {
       score,
       rawStrength,
       status: 'mastered',
-      statusDevanagari: 'संस्मृत',
+      statusDevanagari: 'Mastered',
       statusLabel: 'Learned by Heart',
-      stageName: 'Smṛti-Siddhi (Permanent Mastery)',
-      stageDevanagari: 'स्मृति सिद्धि',
+      stageName: 'Permanent Mastery',
+      stageDevanagari: 'Mastered',
       daysSinceLastPlay
     };
   }
@@ -375,31 +375,31 @@ export function calculateMemoryStrength(
       score,
       rawStrength,
       status: 'needs_revision',
-      statusDevanagari: 'पुनरावर्तन आवश्यक',
+      statusDevanagari: 'Needs Revision',
       statusLabel: 'Needs Revision',
-      stageName: 'Punarāvartana (Review Due)',
-      stageDevanagari: 'पुनरावर्तन',
+      stageName: 'Review Due',
+      stageDevanagari: 'Review Due',
       daysSinceLastPlay
     };
   }
 
   // Currently Learning Stages
-  let stageName = 'Śravaṇa (Initial Listening)';
-  let stageDevanagari = 'श्रवण';
+  let stageName = 'Initial Listening';
+  let stageDevanagari = 'Listening';
 
   if (count >= 20) {
-    stageName = 'Manana (Cognitive Reflection)';
-    stageDevanagari = 'मनन';
+    stageName = 'Deepening Memory';
+    stageDevanagari = 'Reflecting';
   } else if (count >= 6) {
-    stageName = 'Āvartana (Rhythmic Repetition)';
-    stageDevanagari = 'आवर्तन';
+    stageName = 'Rhythmic Repetition';
+    stageDevanagari = 'Repeating';
   }
 
   return {
     score,
     rawStrength,
     status: 'learning',
-    statusDevanagari: 'अभ्यासशील',
+    statusDevanagari: 'Learning',
     statusLabel: 'Currently Learning',
     stageName,
     stageDevanagari,
