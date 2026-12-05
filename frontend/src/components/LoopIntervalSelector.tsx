@@ -56,15 +56,6 @@ export const LoopIntervalSelector: React.FC<LoopIntervalSelectorProps> = ({
     }
   };
 
-  const applyPreset = (lengthSeconds: number) => {
-    const cur = Math.max(0, Math.min(safeDuration - 1, currentPosition));
-    const newStart = cur;
-    const newEnd = Math.min(safeDuration, cur + lengthSeconds);
-    setStartSec(newStart);
-    setEndSec(newEnd);
-    onSetLoop(newStart, newEnd);
-  };
-
   const handleActivateOrToggle = () => {
     if (activeLoop?.enabled) {
       onClearLoop();
@@ -254,34 +245,7 @@ export const LoopIntervalSelector: React.FC<LoopIntervalSelectorProps> = ({
         </div>
       </div>
 
-      {/* 3. Sleek Quick Interval Presets */}
-      <div className="space-y-1.5 pt-0.5">
-        <div className="flex items-center justify-between px-0.5">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--smriti-ink-muted)]">
-            Quick Interval Presets
-          </span>
-          <span className="text-[10px] font-mono text-[var(--smriti-ink-muted)]">from current time</span>
-        </div>
-        <div className="grid grid-cols-4 gap-1.5">
-          {[
-            { label: '5s Loop', len: 5 },
-            { label: '10s Loop', len: 10 },
-            { label: '15s Loop', len: 15 },
-            { label: '30s Loop', len: 30 }
-          ].map((preset) => (
-            <button
-              key={preset.len}
-              type="button"
-              onClick={() => applyPreset(preset.len)}
-              className="py-1.5 px-1 rounded-xl bg-[var(--smriti-surface)] hover:bg-[var(--smriti-surface-subtle)] text-[var(--smriti-ink)] border border-[var(--smriti-border)] hover:border-[var(--smriti-saffron)] text-[10px] font-mono font-bold transition-micro active:scale-95 cursor-pointer text-center"
-            >
-              {preset.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* 4. Primary Commit & Toggle Action */}
+      {/* 3. Primary Commit & Toggle Action */}
       <div className="pt-0.5 flex items-center gap-2">
         <button
           type="button"

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Mic,
   Square,
@@ -18,6 +18,7 @@ import {
   Bookmark
 } from 'lucide-react';
 import { bridge } from '../services/bridge';
+import { webAudioRecorder } from '../services/webAudioRecorder';
 import { Subject, AudioItem, UploadProgressState, NoiseReductionLevel } from '../types';
 import { formatDuration } from '../services/learningEngine';
 import { AudioTrimmer } from './AudioTrimmer';
@@ -94,17 +95,37 @@ export const RecordTab: React.FC<RecordTabProps> = ({
   const [bookmarks, setBookmarks] = useState<Array<{ id: string; timestampSeconds: number; label: string }>>([]);
 
   const [isSaving, setIsSaving] = useState(initialIsSaving);
+  const recordedDurationRef = useRef(recordedDuration);
+  recordedDurationRef.current = recordedDuration;
+  const recordedUrlRef = useRef<string | null>(recordedUrl);
+  recordedUrlRef.current = recordedUrl;
 
-  // Listen to Bridge live amplitude events
+  const revokeRecordedUrl = () => {
+    const prev = recordedUrlRef.current;
+    if (prev && prev.startsWith('blob:') && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+      try {
+        URL.revokeObjectURL(prev);
+      } catch {
+        // Ignore
+      }
+    }
+  };
+
+  // Single stable subscription for live amplitude, completion, and error recovery
   useEffect(() => {
     const unsubscribe = bridge.subscribe((eventName, data) => {
       if (eventName === 'recordingAmplitudeSample') {
         const amp = data.amplitude || 15;
         setLiveAmplitudes(prev => [...prev.slice(1), amp]);
       } else if (eventName === 'recordingCompleted') {
+        revokeRecordedUrl();
         const finalUrl = data.fileUri || (data.blob ? URL.createObjectURL(data.blob) : null);
         setRecordedUrl(finalUrl);
-        const finalDur = recordedDuration > 0 ? recordedDuration : (data.durationSeconds || 15);
+        const curDur = recordedDurationRef.current;
+        const finalDur =
+          typeof data.durationSeconds === 'number' && data.durationSeconds > 0
+            ? Math.max(curDur, Math.round(data.durationSeconds))
+            : Math.max(1, curDur || 15);
         setRecordedDuration(finalDur);
         setTrimEndSeconds(finalDur);
         setRecordingState('review');
@@ -117,21 +138,39 @@ export const RecordTab: React.FC<RecordTabProps> = ({
             .then(blob => setRecordedBlob(blob))
             .catch(err => console.warn('Note: Could not convert fileUri to blob', err));
         }
+      } else if (eventName === 'recordingError') {
+        setRecordingState('idle');
+        toastService.danger(
+          'Recording Interrupted',
+          data?.message || 'Microphone stream stopped unexpectedly. Please try again.'
+        );
       }
     });
 
-    return () => unsubscribe();
-  }, [recordedDuration]);
+    return () => {
+      unsubscribe();
+      revokeRecordedUrl();
+    };
+  }, []);
 
-  // Recording Timer
+  // Drift-resistant Recording Timer (aligns with WebAudioRecorder elapsed stopwatch on Web)
   useEffect(() => {
-    let timer: any = null;
+    let timer: ReturnType<typeof setInterval> | null = null;
     if (recordingState === 'recording') {
       timer = setInterval(() => {
+        if (!bridge.isNativeApp()) {
+          const exactSec = Math.floor(webAudioRecorder.getElapsedSeconds());
+          if (exactSec > 0) {
+            setRecordedDuration(exactSec);
+            return;
+          }
+        }
         setRecordedDuration(prev => prev + 1);
-      }, 1000);
+      }, 500);
     }
-    return () => clearInterval(timer);
+    return () => {
+      if (timer) clearInterval(timer);
+    };
   }, [recordingState]);
 
   // Initialize title on entering review
@@ -222,9 +261,17 @@ export const RecordTab: React.FC<RecordTabProps> = ({
       recordingMode
     });
     if (success) {
+      revokeRecordedUrl();
+      setRecordedUrl(null);
+      setRecordedBlob(null);
       setRecordedDuration(0);
       setBookmarks([]);
       setRecordingState('recording');
+    } else {
+      toastService.danger(
+        'Microphone Access Needed',
+        webAudioRecorder.getLastError() || 'Unable to access microphone. Please check browser or app permissions.'
+      );
     }
   };
 
@@ -343,6 +390,7 @@ export const RecordTab: React.FC<RecordTabProps> = ({
       );
 
       // Reset
+      revokeRecordedUrl();
       setRecordingState('idle');
       setRecordedDuration(0);
       setRecordedBlob(null);
@@ -363,6 +411,7 @@ export const RecordTab: React.FC<RecordTabProps> = ({
   };
 
   const handleDiscard = () => {
+    revokeRecordedUrl();
     setRecordingState('idle');
     setRecordedDuration(0);
     setRecordedBlob(null);

@@ -219,7 +219,7 @@ describe('FullScreenPlayer Dark Aesthetic & Tactile Haptic Architecture', () => 
 
     // Verify Playlist & Queue Header & count
     expect(queueHtml).toContain('Playlists &amp; Queue');
-    expect(queueHtml).toContain('lessons');
+    expect(queueHtml).toContain('1 lesson');
 
     // Verify Slaty grey scope pills
     expect(queueHtml).toContain('Chemistry');
@@ -446,10 +446,39 @@ describe('FullScreenPlayer Dark Aesthetic & Tactile Haptic Architecture', () => 
     expect(html).not.toContain('>Key Point @ 0:03<');
     expect(html).not.toContain('>Key Point @ 1:05<');
 
-    // 4. English-only learning stage labels (no Śravaṇa / Siddha)
-    expect(html).toContain('Listening');
+    // 4. English-only distinct learning stage labels (zero repetition like "In Memory · In Memory")
+    expect(html).toContain('Foundation');
     expect(html).not.toContain('Śravaṇa');
     expect(html).not.toContain('Sravana');
     expect(html).not.toContain('Siddha');
+    expect(html).not.toContain('In Memory · In Memory');
+
+    // 5. Once Learned (play_count >= 50), Learned button is disabled and greyed out
+    const learnedHtml = renderToString(
+      <FullScreenPlayer
+        playbackState={{
+          ...mockPlaybackState,
+          currentAudio: { ...audioWithPins, play_count: 50 },
+        }}
+        onClose={vi.fn()}
+        onTogglePlay={vi.fn()}
+        onSeek={vi.fn()}
+        onSeekRelative={vi.fn()}
+        onSetSpeed={vi.fn()}
+        onToggleRepeat={vi.fn()}
+        onToggleABLoop={vi.fn()}
+        onSetSleepTimer={vi.fn()}
+        onToggleFavorite={vi.fn()}
+        onToggleOffline={vi.fn()}
+        onMarkLearned={vi.fn()}
+      />
+    ).replace(/<!-- -->/g, '');
+
+    expect(learnedHtml).toContain('Deep Retention');
+    expect(learnedHtml).toContain('In Memory');
+    expect(learnedHtml).not.toContain('In Memory · In Memory');
+    expect(learnedHtml).toContain('disabled=""');
+    expect(learnedHtml).toContain('cursor-not-allowed');
+    expect(learnedHtml).not.toContain('bg-emerald-600');
   });
 });

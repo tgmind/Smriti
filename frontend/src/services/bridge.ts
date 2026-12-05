@@ -68,6 +68,9 @@ class BridgeManager {
   private browserAudio: HTMLAudioElement | null = null;
   private playbackDspChain = new WebPlaybackDspChain();
   private activeAudioEffects: AudioEffectsSettings | undefined;
+  private userPlaybackRate: number = 1.0;
+  private skipSilenceAccelerated: boolean = false;
+  private quietFramesCount: number = 0;
   private speechUtterance: SpeechSynthesisUtterance | null = null;
   private isSpeakingSpeech: boolean = false;
   private speechPositionSeconds: number = 0;
@@ -166,14 +169,59 @@ class BridgeManager {
     };
   }
 
+  private applyPitchPreservation(audioEl: HTMLAudioElement) {
+    try {
+      audioEl.preservesPitch = true;
+      (audioEl as unknown as { webkitPreservesPitch?: boolean }).webkitPreservesPitch = true;
+    } catch {
+      // Ignore in restricted environments
+    }
+  }
+
+  private restoreUserSpeedOnWebAudio() {
+    this.skipSilenceAccelerated = false;
+    this.quietFramesCount = 0;
+    if (this.browserAudio && Math.abs(this.browserAudio.playbackRate - this.userPlaybackRate) > 0.02) {
+      this.browserAudio.playbackRate = this.userPlaybackRate;
+    }
+  }
+
   private initBrowserFallback() {
     if (typeof window === 'undefined') return;
     this.browserAudio = new Audio();
+    this.applyPitchPreservation(this.browserAudio);
 
     this.browserAudio.addEventListener('timeupdate', () => {
       if (!this.browserAudio) return;
       const cur = this.browserAudio.currentTime;
       const dur = this.browserAudio.duration;
+
+      // Dynamic Web Skip-Silence engine (speeds smoothly through silent pauses when enabled)
+      if (
+        this.activeAudioEffects?.skipSilence &&
+        !this.browserAudio.paused &&
+        Number.isFinite(dur) &&
+        dur > 4 &&
+        cur > 0.5 &&
+        dur - cur > 1.5
+      ) {
+        const rms = this.playbackDspChain.getCurrentRms();
+        if (rms !== null) {
+          if (rms < 0.0085) {
+            this.quietFramesCount++;
+            if (this.quietFramesCount >= 2 && !this.skipSilenceAccelerated) {
+              this.skipSilenceAccelerated = true;
+              this.browserAudio.playbackRate = Math.min(2.75, Math.max(2.1, this.userPlaybackRate * 1.75));
+            }
+          } else if (rms >= 0.012) {
+            if (this.skipSilenceAccelerated || this.quietFramesCount > 0) {
+              this.restoreUserSpeedOnWebAudio();
+            }
+          }
+        }
+      } else if (this.skipSilenceAccelerated) {
+        this.restoreUserSpeedOnWebAudio();
+      }
 
       // Strictly guard against Infinity or NaN from Chromium MediaRecorder streams
       const validDuration = (typeof dur === 'number' && Number.isFinite(dur) && dur > 0)
@@ -188,6 +236,8 @@ class BridgeManager {
 
     this.browserAudio.addEventListener('loadedmetadata', () => {
       if (!this.browserAudio) return;
+      this.applyPitchPreservation(this.browserAudio);
+      this.browserAudio.playbackRate = this.userPlaybackRate;
       const dur = this.browserAudio.duration;
       if (typeof dur === 'number' && Number.isFinite(dur) && dur > 0) {
         this.emit('playbackPositionUpdated', {
@@ -231,16 +281,40 @@ class BridgeManager {
 
   // AUDIO PLAYBACK ACTIONS //
 
+  private updateWebMediaSession(audio: AudioItem, state: 'playing' | 'paused' = 'playing') {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator) || !navigator.mediaSession) {
+      return;
+    }
+    try {
+      if (typeof MediaMetadata !== 'undefined') {
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: audio.title || 'Smriti Audio Note',
+          artist: audio.subject_name || 'General',
+          album: 'Smriti Study Sanctuary',
+        });
+      }
+      navigator.mediaSession.playbackState = state;
+      navigator.mediaSession.setActionHandler('play', () => this.resume());
+      navigator.mediaSession.setActionHandler('pause', () => this.pause());
+    } catch {
+      // Ignore in restricted WebView environments
+    }
+  }
+
   public async play(audio: AudioItem, speed: number = 1.0) {
     this.stopSpeech();
+    this.userPlaybackRate = Number.isFinite(speed) && speed > 0 ? speed : 1.0;
+    this.skipSilenceAccelerated = false;
+    this.quietFramesCount = 0;
 
     if (this.isNativeApp() && window.SmritiBridge) {
       window.SmritiBridge.playAudio(JSON.stringify(audio));
-      window.SmritiBridge.setPlaybackSpeed(speed);
+      window.SmritiBridge.setPlaybackSpeed(this.userPlaybackRate);
       return;
     }
 
     if (!this.browserAudio) return;
+    this.updateWebMediaSession(audio, 'playing');
 
     // 1. Check local IndexedDB storage for offline recorded or downloaded blob
     try {
@@ -251,8 +325,9 @@ class BridgeManager {
         }
         const blobUrl = blobUrlRegistry.register(audio.id, localBlob);
         this.browserAudio.src = blobUrl;
+        this.applyPitchPreservation(this.browserAudio);
         this.playbackDspChain.applySettings(this.browserAudio, this.activeAudioEffects);
-        this.browserAudio.playbackRate = speed;
+        this.browserAudio.playbackRate = this.userPlaybackRate;
         await this.browserAudio.play();
         return;
       }
@@ -292,8 +367,9 @@ class BridgeManager {
           this.emit('audioCached', { audioId: audio.id, bytes: driveBlob.size });
           const blobUrl = blobUrlRegistry.register(audio.id, driveBlob);
           this.browserAudio.src = blobUrl;
+          this.applyPitchPreservation(this.browserAudio);
           this.playbackDspChain.applySettings(this.browserAudio, this.activeAudioEffects);
-          this.browserAudio.playbackRate = speed;
+          this.browserAudio.playbackRate = this.userPlaybackRate;
           await this.browserAudio.play();
           return;
         }
@@ -306,7 +382,9 @@ class BridgeManager {
     if (audio.file_url) {
       try {
         this.browserAudio.src = audio.file_url;
-        this.browserAudio.playbackRate = speed;
+        this.applyPitchPreservation(this.browserAudio);
+        this.playbackDspChain.applySettings(this.browserAudio, this.activeAudioEffects);
+        this.browserAudio.playbackRate = this.userPlaybackRate;
         await this.browserAudio.play();
         return;
       } catch (e) {
@@ -401,6 +479,10 @@ class BridgeManager {
   }
 
   public pause() {
+    this.restoreUserSpeedOnWebAudio();
+    if (typeof navigator !== 'undefined' && navigator.mediaSession) {
+      try { navigator.mediaSession.playbackState = 'paused'; } catch {}
+    }
     if (this.isNativeApp() && window.SmritiBridge) {
       window.SmritiBridge.pauseAudio();
       return;
@@ -431,6 +513,9 @@ class BridgeManager {
   }
 
   public resume() {
+    if (typeof navigator !== 'undefined' && navigator.mediaSession) {
+      try { navigator.mediaSession.playbackState = 'playing'; } catch {}
+    }
     if (this.isNativeApp() && window.SmritiBridge) {
       window.SmritiBridge.resumeAudio();
       return;
@@ -444,6 +529,7 @@ class BridgeManager {
   }
 
   public seek(positionSeconds: number) {
+    this.restoreUserSpeedOnWebAudio();
     if (this.isNativeApp() && window.SmritiBridge) {
       window.SmritiBridge.seekAudio(Math.round(positionSeconds * 1000));
       return;
@@ -457,17 +543,24 @@ class BridgeManager {
   }
 
   public setSpeed(speed: number) {
+    this.userPlaybackRate = Number.isFinite(speed) && speed > 0 ? speed : 1.0;
+    this.skipSilenceAccelerated = false;
+    this.quietFramesCount = 0;
     if (this.isNativeApp() && window.SmritiBridge) {
-      window.SmritiBridge.setPlaybackSpeed(speed);
+      window.SmritiBridge.setPlaybackSpeed(this.userPlaybackRate);
       return;
     }
     if (this.browserAudio) {
-      this.browserAudio.playbackRate = speed;
+      this.applyPitchPreservation(this.browserAudio);
+      this.browserAudio.playbackRate = this.userPlaybackRate;
     }
   }
 
   public setAudioEffects(effects?: AudioEffectsSettings) {
     this.activeAudioEffects = effects;
+    if (!effects?.skipSilence) {
+      this.restoreUserSpeedOnWebAudio();
+    }
     if (this.isNativeApp() && window.SmritiBridge?.setAudioEffects) {
       try {
         window.SmritiBridge.setAudioEffects(

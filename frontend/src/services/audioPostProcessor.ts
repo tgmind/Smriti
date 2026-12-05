@@ -174,6 +174,9 @@ export class WebPlaybackDspChain {
   private presenceFilter: BiquadFilterNode | null = null;
   private airFilter: BiquadFilterNode | null = null;
   private compressor: DynamicsCompressorNode | null = null;
+  private makeupGain: GainNode | null = null;
+  private analyser: AnalyserNode | null = null;
+  private timeDomainBuf: Float32Array | null = null;
   private attachedElement: HTMLAudioElement | null = null;
 
   public applySettings(audioEl: HTMLAudioElement | null, effects?: AudioEffectsSettings): void {
@@ -215,11 +218,26 @@ export class WebPlaybackDspChain {
         this.compressor.attack.value = 0.004;
         this.compressor.release.value = 0.22;
 
+        this.makeupGain = this.ctx.createGain();
+        this.makeupGain.gain.value = 1.0;
+
+        this.analyser = typeof this.ctx.createAnalyser === 'function' ? this.ctx.createAnalyser() : null;
+        if (this.analyser) {
+          this.analyser.fftSize = 256;
+          this.timeDomainBuf = new Float32Array(this.analyser.fftSize);
+        }
+
         this.source.connect(this.bassFilter);
         this.bassFilter.connect(this.presenceFilter);
         this.presenceFilter.connect(this.airFilter);
         this.airFilter.connect(this.compressor);
-        this.compressor.connect(this.ctx.destination);
+        this.compressor.connect(this.makeupGain);
+        if (this.analyser) {
+          this.makeupGain.connect(this.analyser);
+          this.analyser.connect(this.ctx.destination);
+        } else {
+          this.makeupGain.connect(this.ctx.destination);
+        }
         this.attachedElement = audioEl;
       }
 
@@ -247,9 +265,31 @@ export class WebPlaybackDspChain {
 
         this.compressor.threshold.value = boost ? -28 : -16;
         this.compressor.ratio.value = boost ? 4.2 : 1.5;
+        if (this.makeupGain) {
+          // +4.5 dB (~1.68x) post-compression loudness boost when enabled
+          this.makeupGain.gain.value = boost ? 1.68 : 1.0;
+        }
       }
     } catch {
       // Safe bypass in headless or restricted WebView contexts
+    }
+  }
+
+  /**
+   * Computes instantaneous playback output RMS (0..1) from the WebAudio analyser for silence-skip detection.
+   */
+  public getCurrentRms(): number | null {
+    if (!this.analyser || !this.timeDomainBuf || !this.attachedElement) return null;
+    try {
+      const target = this.timeDomainBuf as Float32Array<ArrayBuffer>;
+      this.analyser.getFloatTimeDomainData(target);
+      let sumSq = 0;
+      for (let i = 0; i < target.length; i++) {
+        sumSq += target[i] * target[i];
+      }
+      return Math.sqrt(sumSq / Math.max(1, target.length));
+    } catch {
+      return null;
     }
   }
 }
@@ -366,7 +406,11 @@ export async function polishRecordedBlob(
   blob: Blob,
   options: { applyNoiseClean?: boolean; normalizeLoudness?: boolean } = {}
 ): Promise<Blob> {
-  if (typeof window === 'undefined' || (!options.applyNoiseClean && !options.normalizeLoudness)) {
+  if (
+    typeof window === 'undefined' ||
+    (!options.applyNoiseClean && !options.normalizeLoudness) ||
+    blob.size > 15 * 1024 * 1024 // Skip WAV expansion on >15MB streams; real-time Worklet DSP already processed it
+  ) {
     return blob;
   }
   const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -376,6 +420,10 @@ export async function polishRecordedBlob(
   try {
     const arrayBuf = await blob.arrayBuffer();
     const decoded = await ctx.decodeAudioData(arrayBuf.slice(0));
+    if (decoded.duration > 600) {
+      // Preserve compact compressed stream for 10m+ lectures to protect WebView RAM & Drive quota
+      return blob;
+    }
     const channels = decoded.numberOfChannels;
     const mono = new Float32Array(decoded.length);
 

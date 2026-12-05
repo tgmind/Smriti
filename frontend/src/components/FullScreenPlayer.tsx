@@ -703,7 +703,9 @@ export const FullScreenPlayer: React.FC<FullScreenPlayerProps> = ({
                 {`UP NEXT (${filteredUpNextQueue.length})`}
               </span>
               <span className="text-[10px] font-mono text-[var(--smriti-ink-muted)]">
-                {`${filteredUpNextQueue.length} lessons`}
+                {filteredUpNextQueue.length === 1
+                  ? '1 lesson'
+                  : `${filteredUpNextQueue.length} lessons`}
               </span>
             </div>
 
@@ -1189,34 +1191,39 @@ export const FullScreenPlayer: React.FC<FullScreenPlayerProps> = ({
                 </button>
               )}
 
-              {onMarkLearned && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    bridge.triggerHaptic('heavy');
-                    onMarkLearned(currentAudio);
-                  }}
-                  className={cn(
-                    'py-1.5 px-2 rounded-xl border text-[10.5px] font-bold transition-micro active:scale-95 flex items-center justify-center gap-1 cursor-pointer truncate shadow-2xs',
-                    currentPlayCount >= 50
-                      ? 'bg-emerald-700 hover:bg-emerald-800 border-emerald-700 text-white dark:bg-emerald-500 dark:border-emerald-400 dark:text-slate-950'
-                      : 'bg-emerald-600 hover:bg-emerald-700 border-emerald-600 text-white dark:bg-emerald-500 dark:border-emerald-400 dark:text-slate-950'
-                  )}
-                  aria-label={
-                    currentPlayCount >= 50
-                      ? 'Already in Memory (50+ plays)'
-                      : 'Mark track as learned and move to In Memory'
-                  }
-                  title={
-                    currentPlayCount >= 50
-                      ? 'Already in Memory (50+ plays)'
-                      : 'Mark as Learned (moves track to In Memory with 50 plays)'
-                  }
-                >
-                  <CheckCircle2 size={11} className="shrink-0" />
-                  <span className="truncate">Learned</span>
-                </button>
-              )}
+              {onMarkLearned && (() => {
+                const isAlreadyLearned = currentPlayCount >= 50;
+                return (
+                  <button
+                    type="button"
+                    disabled={isAlreadyLearned}
+                    onClick={() => {
+                      if (isAlreadyLearned) return;
+                      bridge.triggerHaptic('heavy');
+                      onMarkLearned(currentAudio);
+                    }}
+                    className={cn(
+                      'py-1.5 px-2 rounded-xl border text-[10.5px] font-bold transition-micro flex items-center justify-center gap-1 truncate',
+                      isAlreadyLearned
+                        ? 'bg-[var(--smriti-surface-subtle)] border-[var(--smriti-border)] text-[var(--smriti-ink-muted)] opacity-60 cursor-not-allowed'
+                        : 'bg-emerald-600 hover:bg-emerald-700 border-emerald-600 text-white dark:bg-emerald-500 dark:border-emerald-400 dark:text-slate-950 active:scale-95 cursor-pointer shadow-2xs'
+                    )}
+                    aria-label={
+                      isAlreadyLearned
+                        ? 'Track already learned (In Memory)'
+                        : 'Mark track as learned and move to In Memory'
+                    }
+                    title={
+                      isAlreadyLearned
+                        ? 'Already Learned (In Memory · 50+ plays)'
+                        : 'Mark as Learned (moves track to In Memory with 50 plays)'
+                    }
+                  >
+                    <CheckCircle2 size={11} className="shrink-0" />
+                    <span className="truncate">Learned</span>
+                  </button>
+                );
+              })()}
             </div>
 
             {/* Unified Bottom Up-Next & Queue Handle Dock (BoomingMusic / Spotify Pattern — Never Clipped) */}
@@ -1251,7 +1258,7 @@ export const FullScreenPlayer: React.FC<FullScreenPlayerProps> = ({
                     </p>
                   ) : (
                     <p className="text-[11px] font-medium text-[var(--smriti-ink-muted)] truncate">
-                      Queue · {audioQueue.length} notes
+                      Queue · Up Next
                     </p>
                   )}
                 </div>
@@ -1259,7 +1266,7 @@ export const FullScreenPlayer: React.FC<FullScreenPlayerProps> = ({
 
               <div className="flex items-center gap-1.5 shrink-0">
                 <span className="text-[9.5px] font-mono font-bold px-1.5 py-0.5 rounded-full bg-[var(--smriti-surface-subtle)] text-[var(--smriti-ink-muted)] border border-[var(--smriti-border)] tabular-nums">
-                  {activeSubjectQueue.length} notes
+                  {activeSubjectQueue.length === 1 ? '1 note' : `${activeSubjectQueue.length} notes`}
                 </span>
                 <span className="text-[10.5px] font-semibold text-[var(--smriti-ink)] px-2 py-0.5 rounded-lg bg-[var(--smriti-surface-subtle)] border border-[var(--smriti-border)] group-hover/queuepeek:border-[var(--smriti-border-strong)] transition-colors">
                   View Queue
@@ -1508,7 +1515,7 @@ export const FullScreenPlayer: React.FC<FullScreenPlayerProps> = ({
                       <div>
                         <div className="text-xs font-bold text-[var(--smriti-ink)]">Skip Silence Gaps</div>
                         <div className="text-[10.5px] text-[var(--smriti-ink-muted)]">
-                          Trim dead pauses dynamically on Android playback
+                          Automatically breeze past dead pauses during playback
                         </div>
                       </div>
                       <span
@@ -1554,9 +1561,15 @@ export const FullScreenPlayer: React.FC<FullScreenPlayerProps> = ({
 
               {/* Segmented Tool Switcher when in 'tools' mode */}
               {activeModal === 'tools' && (
-                <div className="grid grid-cols-4 gap-1 p-1 bg-[var(--smriti-surface-subtle)] rounded-2xl border border-[var(--smriti-border)]">
+                <div
+                  role="tablist"
+                  aria-label="Study tools sections"
+                  className="grid grid-cols-4 gap-1 p-1 bg-[var(--smriti-surface-subtle)] rounded-2xl border border-[var(--smriti-border)]"
+                >
                   <button
                     type="button"
+                    role="tab"
+                    aria-selected={toolsActiveTab === 'all'}
                     onClick={() => {
                       bridge.triggerHaptic('light');
                       setToolsActiveTab('all');
@@ -1564,7 +1577,7 @@ export const FullScreenPlayer: React.FC<FullScreenPlayerProps> = ({
                     className={cn(
                       'py-1.5 px-1.5 rounded-xl text-xs font-semibold transition-micro cursor-pointer flex items-center justify-center gap-1 active:scale-95',
                       toolsActiveTab === 'all'
-                        ? 'bg-[var(--smriti-surface)] text-[var(--smriti-ink)] border border-[var(--smriti-border)] font-bold'
+                        ? 'bg-[var(--smriti-brand)] text-[var(--smriti-brand-ink)] font-bold shadow-2xs'
                         : 'text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-ink)]'
                     )}
                   >
@@ -1573,6 +1586,8 @@ export const FullScreenPlayer: React.FC<FullScreenPlayerProps> = ({
                   </button>
                   <button
                     type="button"
+                    role="tab"
+                    aria-selected={toolsActiveTab === 'loop'}
                     onClick={() => {
                       bridge.triggerHaptic('light');
                       setToolsActiveTab('loop');
@@ -1580,7 +1595,7 @@ export const FullScreenPlayer: React.FC<FullScreenPlayerProps> = ({
                     className={cn(
                       'py-1.5 px-1.5 rounded-xl text-xs font-semibold transition-micro cursor-pointer flex items-center justify-center gap-1 active:scale-95',
                       toolsActiveTab === 'loop'
-                        ? 'bg-[var(--smriti-surface)] text-[var(--smriti-ink)] border border-[var(--smriti-border)] font-bold'
+                        ? 'bg-[var(--smriti-surface)] text-[var(--smriti-ink)] border border-[var(--smriti-border)] font-bold shadow-2xs'
                         : 'text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-ink)]'
                     )}
                   >
@@ -1592,6 +1607,8 @@ export const FullScreenPlayer: React.FC<FullScreenPlayerProps> = ({
                   </button>
                   <button
                     type="button"
+                    role="tab"
+                    aria-selected={toolsActiveTab === 'sleep'}
                     onClick={() => {
                       bridge.triggerHaptic('light');
                       setToolsActiveTab('sleep');
@@ -1599,7 +1616,7 @@ export const FullScreenPlayer: React.FC<FullScreenPlayerProps> = ({
                     className={cn(
                       'py-1.5 px-1.5 rounded-xl text-xs font-semibold transition-micro cursor-pointer flex items-center justify-center gap-1 active:scale-95',
                       toolsActiveTab === 'sleep'
-                        ? 'bg-[var(--smriti-surface)] text-[var(--smriti-ink)] border border-[var(--smriti-border)] font-bold'
+                        ? 'bg-[var(--smriti-surface)] text-[var(--smriti-ink)] border border-[var(--smriti-border)] font-bold shadow-2xs'
                         : 'text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-ink)]'
                     )}
                   >
@@ -1611,6 +1628,8 @@ export const FullScreenPlayer: React.FC<FullScreenPlayerProps> = ({
                   </button>
                   <button
                     type="button"
+                    role="tab"
+                    aria-selected={toolsActiveTab === 'speed'}
                     onClick={() => {
                       bridge.triggerHaptic('light');
                       setToolsActiveTab('speed');
@@ -1618,7 +1637,7 @@ export const FullScreenPlayer: React.FC<FullScreenPlayerProps> = ({
                     className={cn(
                       'py-1.5 px-1.5 rounded-xl text-xs font-semibold transition-micro cursor-pointer flex items-center justify-center gap-1 active:scale-95',
                       toolsActiveTab === 'speed'
-                        ? 'bg-[var(--smriti-surface)] text-[var(--smriti-ink)] border border-[var(--smriti-border)] font-bold'
+                        ? 'bg-[var(--smriti-surface)] text-[var(--smriti-ink)] border border-[var(--smriti-border)] font-bold shadow-2xs'
                         : 'text-[var(--smriti-ink-muted)] hover:text-[var(--smriti-ink)]'
                     )}
                   >
@@ -1628,159 +1647,244 @@ export const FullScreenPlayer: React.FC<FullScreenPlayerProps> = ({
                 </div>
               )}
 
-              {/* Modal Body: A-B Repeat Tool */}
-              {(activeModal === 'ab_loop' ||
-                (activeModal === 'tools' &&
-                  (toolsActiveTab === 'all' || toolsActiveTab === 'loop'))) && (
-                <LoopIntervalSelector
-                  currentPosition={safePosition}
-                  duration={safeDuration}
-                  activeLoop={abLoop}
-                  onSetLoop={(start, end) => {
-                    bridge.triggerHaptic('medium');
-                    onToggleABLoop(start, end);
-                  }}
-                  onClearLoop={() => {
-                    bridge.triggerHaptic('medium');
-                    onToggleABLoop(undefined, undefined);
-                  }}
-                  onSeek={(sec) => {
-                    bridge.triggerHaptic('light');
-                    onSeek(sec);
-                  }}
-                />
-              )}
-
-              {/* Modal Body: Sleep Timer */}
-              {(activeModal === 'sleep' ||
-                (activeModal === 'tools' &&
-                  (toolsActiveTab === 'all' || toolsActiveTab === 'sleep'))) && (
-                <div className="space-y-2.5 pt-1 bg-[var(--smriti-surface-subtle)] p-3 rounded-2xl border border-[var(--smriti-border)]">
-                  <div className="flex items-center justify-between text-xs px-0.5">
-                    <div className="flex items-center gap-1.5">
-                      <div className="size-6 rounded-lg bg-[var(--smriti-emerald)]/15 text-[var(--smriti-emerald)] flex items-center justify-center">
-                        <Timer size={14} />
+              {/* Modal Body: Distinct Sectioned Layout in 'All' View OR Single Focused Tool */}
+              <div className={cn(activeModal === 'tools' && toolsActiveTab === 'all' ? 'space-y-4' : 'space-y-3')}>
+                {/* SECTION 1: A-B Repeat Loop */}
+                {(activeModal === 'ab_loop' ||
+                  (activeModal === 'tools' &&
+                    (toolsActiveTab === 'all' || toolsActiveTab === 'loop'))) && (
+                  <section
+                    aria-label="A-B Study Loop Section"
+                    className={cn(
+                      activeModal === 'tools' &&
+                        toolsActiveTab === 'all' &&
+                        'rounded-2xl border border-[var(--smriti-border)] bg-[var(--smriti-surface-tint)] p-3.5 shadow-2xs space-y-2.5'
+                    )}
+                  >
+                    {activeModal === 'tools' && toolsActiveTab === 'all' && (
+                      <div className="flex items-center justify-between border-b border-[var(--smriti-border)]/70 pb-2">
+                        <div className="flex items-center gap-2">
+                          <span className="size-6 rounded-lg bg-[var(--smriti-saffron)]/15 text-[var(--smriti-saffron)] flex items-center justify-center">
+                            <BookmarkCheck size={13} />
+                          </span>
+                          <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--smriti-ink)]">
+                            A-B Repeat Loop
+                          </span>
+                        </div>
+                        <span
+                          className={cn(
+                            'text-[10px] font-mono font-bold px-2 py-0.5 rounded-full border',
+                            abLoop?.enabled
+                              ? 'bg-[var(--smriti-saffron)]/12 text-[var(--smriti-saffron)] border-[var(--smriti-saffron)]/35'
+                              : 'bg-[var(--smriti-surface)] text-[var(--smriti-ink-muted)] border-[var(--smriti-border)]'
+                          )}
+                        >
+                          {abLoop?.enabled ? 'Active' : 'Standby'}
+                        </span>
                       </div>
-                      <span className="font-bold text-[var(--smriti-ink)]">Timer Presets</span>
-                    </div>
-                    <span
+                    )}
+
+                    <LoopIntervalSelector
+                      currentPosition={safePosition}
+                      duration={safeDuration}
+                      activeLoop={abLoop}
+                      onSetLoop={(start, end) => {
+                        bridge.triggerHaptic('medium');
+                        onToggleABLoop(start, end);
+                      }}
+                      onClearLoop={() => {
+                        bridge.triggerHaptic('medium');
+                        onToggleABLoop(undefined, undefined);
+                      }}
+                      onSeek={(sec) => {
+                        bridge.triggerHaptic('light');
+                        onSeek(sec);
+                      }}
+                    />
+                  </section>
+                )}
+
+                {/* SECTION 2: Sleep Timer */}
+                {(activeModal === 'sleep' ||
+                  (activeModal === 'tools' &&
+                    (toolsActiveTab === 'all' || toolsActiveTab === 'sleep'))) && (
+                  <section
+                    aria-label="Sleep Timer Section"
+                    className={cn(
+                      activeModal === 'tools' && toolsActiveTab === 'all'
+                        ? 'rounded-2xl border border-[var(--smriti-border)] bg-[var(--smriti-surface-tint)] p-3.5 shadow-2xs space-y-2.5'
+                        : 'space-y-2.5 pt-1 bg-[var(--smriti-surface-subtle)] p-3 rounded-2xl border border-[var(--smriti-border)]'
+                    )}
+                  >
+                    <div
                       className={cn(
-                        'text-[10.5px] font-mono font-bold px-2 py-0.5 rounded-full flex items-center gap-1 border',
-                        sleepTimerRemainingSeconds
-                          ? 'bg-[var(--smriti-emerald)]/12 text-[var(--smriti-emerald)] border-[var(--smriti-emerald)]/35'
-                          : 'text-[var(--smriti-ink-muted)] bg-[var(--smriti-surface)] border-[var(--smriti-border)]'
+                        'flex items-center justify-between text-xs px-0.5',
+                        activeModal === 'tools' &&
+                          toolsActiveTab === 'all' &&
+                          'border-b border-[var(--smriti-border)]/70 pb-2'
                       )}
                     >
-                      {sleepTimerRemainingSeconds && (
-                        <span className="size-1.5 rounded-full bg-[var(--smriti-emerald)]" />
-                      )}
-                      {sleepTimerRemainingSeconds
-                        ? `${Math.ceil(sleepTimerRemainingSeconds / 60)} min remaining`
-                        : 'Off'}
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-2">
-                    {timerOptions.map((opt, i) => {
-                      const isSelected =
-                        (opt.minutes === null && !sleepTimerRemainingSeconds) ||
-                        (opt.minutes &&
-                          sleepTimerRemainingSeconds &&
-                          Math.abs(Math.ceil(sleepTimerRemainingSeconds / 60) - opt.minutes) <= 1);
-
-                      return (
-                        <button
-                          key={i}
-                          type="button"
-                          onClick={() => {
-                            bridge.triggerHaptic('light');
-                            onSetSleepTimer(opt.minutes);
-                            if (activeModal === 'sleep') {
-                              setActiveModal('none');
-                            }
-                          }}
-                          className={`py-2 px-2 rounded-xl text-xs font-bold transition-micro cursor-pointer flex items-center justify-center gap-1 active:scale-95 ${
-                            isSelected
-                              ? 'bg-[var(--smriti-brand)] text-[var(--smriti-brand-ink)] font-black'
-                              : 'bg-[var(--smriti-surface)] hover:bg-[var(--smriti-surface-tint)] text-[var(--smriti-ink)] border border-[var(--smriti-border)]'
-                          }`}
+                      <div className="flex items-center gap-2">
+                        <div className="size-6 rounded-lg bg-[var(--smriti-emerald)]/15 text-[var(--smriti-emerald)] flex items-center justify-center">
+                          <Timer size={13} />
+                        </div>
+                        <span
+                          className={cn(
+                            'font-bold text-[var(--smriti-ink)]',
+                            activeModal === 'tools' &&
+                              toolsActiveTab === 'all' &&
+                              'text-[11px] uppercase tracking-wider'
+                          )}
                         >
-                          {isSelected && <Check size={12} strokeWidth={2.5} />}
-                          <span>{opt.label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {/* Modal Body: Speed Studio (Fine 0.50x-2.50x Slider + Presets) */}
-              {(activeModal === 'speed' ||
-                (activeModal === 'tools' &&
-                  (toolsActiveTab === 'all' || toolsActiveTab === 'speed'))) && (
-                <div className="space-y-3 pt-1 bg-[var(--smriti-surface-subtle)] p-3 rounded-2xl border border-[var(--smriti-border)]">
-                  <div className="flex items-center justify-between text-xs px-0.5">
-                    <div className="flex items-center gap-1.5">
-                      <div className="size-6 rounded-lg bg-[var(--smriti-saffron)]/15 text-[var(--smriti-saffron)] flex items-center justify-center">
-                        <Gauge size={14} />
+                          {activeModal === 'tools' && toolsActiveTab === 'all'
+                            ? 'Sleep Timer'
+                            : 'Timer Presets'}
+                        </span>
                       </div>
-                      <span className="font-bold text-[var(--smriti-ink)]">Speed Presets</span>
+                      <span
+                        className={cn(
+                          'text-[10px] font-mono font-bold px-2 py-0.5 rounded-full flex items-center gap-1 border',
+                          sleepTimerRemainingSeconds
+                            ? 'bg-[var(--smriti-emerald)]/12 text-[var(--smriti-emerald)] border-[var(--smriti-emerald)]/35'
+                            : 'text-[var(--smriti-ink-muted)] bg-[var(--smriti-surface)] border-[var(--smriti-border)]'
+                        )}
+                      >
+                        {sleepTimerRemainingSeconds && (
+                          <span className="size-1.5 rounded-full bg-[var(--smriti-emerald)]" />
+                        )}
+                        {sleepTimerRemainingSeconds
+                          ? `${Math.ceil(sleepTimerRemainingSeconds / 60)}m remaining`
+                          : 'Off'}
+                      </span>
                     </div>
-                    <span className="text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-[var(--smriti-surface)] text-[var(--smriti-saffron)] border border-[var(--smriti-border)] tabular-nums">
-                      {playbackSpeed.toFixed(2).replace(/\.00$/, '.0')}×
-                    </span>
-                  </div>
 
-                  {/* Continuous 0.5x - 2.5x Fine Slider (Overcast / Pocket Casts pattern) */}
-                  <div className="px-1">
-                    <Slider
-                      value={playbackSpeed}
-                      min={0.5}
-                      max={2.5}
-                      step={0.05}
-                      onChange={(val) => {
-                        const rounded = Math.round(val * 20) / 20;
-                        onSetSpeed(rounded);
-                      }}
-                      formatTooltip={(val) => `${val.toFixed(2)}×`}
-                      trackClassName="bg-[var(--smriti-border)] h-1.5 rounded-full"
-                      rangeClassName="bg-[var(--smriti-saffron)] rounded-full"
-                      thumbClassName="size-4 -ml-2 bg-[var(--smriti-brand)] border-2 border-[var(--smriti-surface)]"
-                    />
-                    <div className="flex justify-between text-[9.5px] font-mono text-[var(--smriti-ink-muted)] mt-0.5">
-                      <span>0.5× Slow</span>
-                      <span>1.0× Normal</span>
-                      <span>2.5× Rapid</span>
+                    <div className="grid grid-cols-3 gap-2">
+                      {timerOptions.map((opt, i) => {
+                        const isSelected =
+                          (opt.minutes === null && !sleepTimerRemainingSeconds) ||
+                          (opt.minutes &&
+                            sleepTimerRemainingSeconds &&
+                            Math.abs(Math.ceil(sleepTimerRemainingSeconds / 60) - opt.minutes) <= 1);
+
+                        return (
+                          <button
+                            key={i}
+                            type="button"
+                            onClick={() => {
+                              bridge.triggerHaptic('light');
+                              onSetSleepTimer(opt.minutes);
+                              if (activeModal === 'sleep') {
+                                setActiveModal('none');
+                              }
+                            }}
+                            className={`py-2 px-2 rounded-xl text-xs font-bold transition-micro cursor-pointer flex items-center justify-center gap-1 active:scale-95 ${
+                              isSelected
+                                ? 'bg-[var(--smriti-brand)] text-[var(--smriti-brand-ink)] font-black'
+                                : 'bg-[var(--smriti-surface)] hover:bg-[var(--smriti-surface-subtle)] text-[var(--smriti-ink)] border border-[var(--smriti-border)]'
+                            }`}
+                          >
+                            {isSelected && <Check size={12} strokeWidth={2.5} />}
+                            <span>{opt.label}</span>
+                          </button>
+                        );
+                      })}
                     </div>
-                  </div>
+                  </section>
+                )}
 
-                  <div className="grid grid-cols-4 gap-2">
-                    {speedStudioPresets.map((spd) => {
-                      const isSelected = Math.abs(playbackSpeed - spd) < 0.03;
-                      return (
-                        <button
-                          key={spd}
-                          type="button"
-                          onClick={() => {
-                            bridge.triggerHaptic('light');
-                            onSetSpeed(spd);
-                            if (activeModal === 'speed') {
-                              setActiveModal('none');
-                            }
-                          }}
-                          className={`py-2 px-2 rounded-xl text-xs font-mono font-bold transition-micro cursor-pointer flex items-center justify-center gap-1 active:scale-95 tabular-nums ${
-                            isSelected
-                              ? 'bg-[var(--smriti-brand)] text-[var(--smriti-brand-ink)] font-black'
-                              : 'bg-[var(--smriti-surface)] hover:bg-[var(--smriti-surface-tint)] text-[var(--smriti-ink)] border border-[var(--smriti-border)]'
-                          }`}
+                {/* SECTION 3: Speed Studio (Fine 0.50x-2.50x Slider + Presets) */}
+                {(activeModal === 'speed' ||
+                  (activeModal === 'tools' &&
+                    (toolsActiveTab === 'all' || toolsActiveTab === 'speed'))) && (
+                  <section
+                    aria-label="Playback Speed Section"
+                    className={cn(
+                      activeModal === 'tools' && toolsActiveTab === 'all'
+                        ? 'rounded-2xl border border-[var(--smriti-border)] bg-[var(--smriti-surface-tint)] p-3.5 shadow-2xs space-y-3'
+                        : 'space-y-3 pt-1 bg-[var(--smriti-surface-subtle)] p-3 rounded-2xl border border-[var(--smriti-border)]'
+                    )}
+                  >
+                    <div
+                      className={cn(
+                        'flex items-center justify-between text-xs px-0.5',
+                        activeModal === 'tools' &&
+                          toolsActiveTab === 'all' &&
+                          'border-b border-[var(--smriti-border)]/70 pb-2'
+                      )}
+                    >
+                      <div className="flex items-center gap-2">
+                        <div className="size-6 rounded-lg bg-[var(--smriti-saffron)]/15 text-[var(--smriti-saffron)] flex items-center justify-center">
+                          <Gauge size={13} />
+                        </div>
+                        <span
+                          className={cn(
+                            'font-bold text-[var(--smriti-ink)]',
+                            activeModal === 'tools' &&
+                              toolsActiveTab === 'all' &&
+                              'text-[11px] uppercase tracking-wider'
+                          )}
                         >
-                          {spd}×
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
+                          {activeModal === 'tools' && toolsActiveTab === 'all'
+                            ? 'Playback Speed'
+                            : 'Speed Presets'}
+                        </span>
+                      </div>
+                      <span className="text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-[var(--smriti-surface)] text-[var(--smriti-saffron)] border border-[var(--smriti-border)] tabular-nums">
+                        {playbackSpeed.toFixed(2).replace(/\.00$/, '.0')}×
+                      </span>
+                    </div>
+
+                    {/* Continuous 0.5x - 2.5x Fine Slider (Overcast / Pocket Casts pattern) */}
+                    <div className="px-1">
+                      <Slider
+                        value={playbackSpeed}
+                        min={0.5}
+                        max={2.5}
+                        step={0.05}
+                        onChange={(val) => {
+                          const rounded = Math.round(val * 20) / 20;
+                          onSetSpeed(rounded);
+                        }}
+                        formatTooltip={(val) => `${val.toFixed(2)}×`}
+                        trackClassName="bg-[var(--smriti-border)] h-1.5 rounded-full"
+                        rangeClassName="bg-[var(--smriti-saffron)] rounded-full"
+                        thumbClassName="size-4 -ml-2 bg-[var(--smriti-brand)] border-2 border-[var(--smriti-surface)]"
+                      />
+                      <div className="flex justify-between text-[9.5px] font-mono text-[var(--smriti-ink-muted)] mt-0.5">
+                        <span>0.5× Slow</span>
+                        <span>1.0× Normal</span>
+                        <span>2.5× Rapid</span>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-4 gap-2">
+                      {speedStudioPresets.map((spd) => {
+                        const isSelected = Math.abs(playbackSpeed - spd) < 0.03;
+                        return (
+                          <button
+                            key={spd}
+                            type="button"
+                            onClick={() => {
+                              bridge.triggerHaptic('light');
+                              onSetSpeed(spd);
+                              if (activeModal === 'speed') {
+                                setActiveModal('none');
+                              }
+                            }}
+                            className={`py-2 px-2 rounded-xl text-xs font-mono font-bold transition-micro cursor-pointer flex items-center justify-center gap-1 active:scale-95 tabular-nums ${
+                              isSelected
+                                ? 'bg-[var(--smriti-brand)] text-[var(--smriti-brand-ink)] font-black'
+                                : 'bg-[var(--smriti-surface)] hover:bg-[var(--smriti-surface-subtle)] text-[var(--smriti-ink)] border border-[var(--smriti-border)]'
+                            }`}
+                          >
+                            {spd}×
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </section>
+                )}
+              </div>
             </div>
           </div>
         </ModalPortal>

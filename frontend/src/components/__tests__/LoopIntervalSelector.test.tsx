@@ -22,7 +22,7 @@ describe('LoopIntervalSelector & RangeSlider Components', () => {
     expect(html).toContain('bg-gradient-to-r from-amber-400 to-amber-500');
   });
 
-  it('renders LoopIntervalSelector with interactive fine-tuning cards and quick presets', () => {
+  it('renders LoopIntervalSelector with interactive fine-tuning cards and zero Quick Interval Presets clutter', () => {
     const html = renderToString(
       <LoopIntervalSelector
         currentPosition={6}
@@ -38,9 +38,9 @@ describe('LoopIntervalSelector & RangeSlider Components', () => {
     expect(html).toContain('Drag handles A &amp; B or slide range');
     expect(html).toContain('Start Point');
     expect(html).toContain('End Point');
-    expect(html).toContain('Quick Interval Presets');
-    expect(html).toContain('5s Loop');
-    expect(html).toContain('15s Loop');
+    expect(html).not.toContain('Quick Interval Presets');
+    expect(html).not.toContain('5s Loop');
+    expect(html).not.toContain('15s Loop');
     expect(html).toContain('Activate Loop');
   });
 

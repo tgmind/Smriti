@@ -8,11 +8,11 @@ export interface PlayCountInstrumentProps {
   className?: string;
 }
 
-function getNextMilestone(count: number): { target: number; prev: number; vedicStage: string } {
-  if (count < 20) return { prev: 0, target: 20, vedicStage: 'Listening' };
-  if (count < 50) return { prev: 20, target: 50, vedicStage: 'Reinforcing' };
-  if (count <= 70) return { prev: 50, target: 71, vedicStage: 'In Memory' };
-  return { prev: 71, target: count, vedicStage: 'Mastered' };
+function getNextMilestone(count: number): { target: number; prev: number; stage: string } {
+  if (count < 20) return { prev: 0, target: 20, stage: 'Foundation' };
+  if (count < 50) return { prev: 20, target: 50, stage: 'Consolidating' };
+  if (count <= 70) return { prev: 50, target: 71, stage: 'Deep Retention' };
+  return { prev: 71, target: count, stage: 'Mastery' };
 }
 
 export const PlayCountInstrument: React.FC<PlayCountInstrumentProps> = ({
@@ -74,7 +74,7 @@ export const PlayCountInstrument: React.FC<PlayCountInstrumentProps> = ({
         className={`inline-flex items-center shrink-0 ${
           celebrating ? 'animate-playcount-celebrate' : ''
         } ${className}`}
-        title={`${safeCount} verified plays · ${milestone.vedicStage} (${theme.label})`}
+        title={`${safeCount} verified plays · ${milestone.stage} (${theme.label})`}
       >
         <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-[var(--smriti-border)]/90 bg-[var(--smriti-surface)]">
           <span
@@ -128,11 +128,13 @@ export const PlayCountInstrument: React.FC<PlayCountInstrumentProps> = ({
                 className="size-1.5 rounded-full shrink-0"
                 style={{ backgroundColor: theme.hex }}
               />
-              {milestone.vedicStage}
+              {milestone.stage}
             </span>
-            <span className="text-[10.5px] font-medium text-[var(--smriti-ink-muted)] leading-tight">
-              · {theme.label}
-            </span>
+            {milestone.stage.trim().toLowerCase() !== theme.label.trim().toLowerCase() && (
+              <span className="text-[10.5px] font-medium text-[var(--smriti-ink-muted)] leading-tight">
+                · {theme.label}
+              </span>
+            )}
           </div>
 
           <div className="flex items-center gap-1.5">

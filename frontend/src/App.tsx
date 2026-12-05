@@ -930,6 +930,14 @@ export const App: React.FC = () => {
   };
 
   const handleMarkTrackLearned = async (audio: AudioItem) => {
+    const existingCount = Math.max(
+      audio.play_count || 0,
+      playCountService.getPlayCount(audio.id, audio.google_drive_file_id)
+    );
+    if (existingCount >= 50) {
+      return;
+    }
+
     const { previousCount, newCount, addedPlays } = await playCountService.markTrackInMemory(
       audio,
       50,
